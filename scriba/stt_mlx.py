@@ -73,11 +73,33 @@ class MlxWhisperProvider:
         except Exception as e:
             log.warning("MLX indisponível (%s); usando faster-whisper em CPU", e)
             print(f"AVISO: MLX/Metal indisponível ({e}); usando CPU")
-            self._fallback = Transcriber(self.cfg, force_cpu=True)
+            self._fallback = self._make_fallback()
             self.device_used = self._fallback.ensure_loaded()
             return self.device_used
         self.device_used = "metal"
         return self.device_used
+
+    # ganchos do motor novo do fork (motor_novo.MlxWordTranscriber): a hora de cada
+    # palavra, o prompt dos clientes e um reserva em CPU que também dá palavras
+    def _make_fallback(self) -> Transcriber:
+        return Transcriber(self.cfg, force_cpu=True)
+
+    def _extra_kwargs(self) -> dict:
+        return {}
+
+    def _segment(self, s: dict, text: str) -> Segment:
+        return Segment(start=float(s["start"]), end=float(s["end"]), text=text)
+
+    def _recortar(self, audio):
+        """(só a fala emendada, trechos em amostras) de um áudio já decodificado; sem
+        fala nenhuma, (None, [])."""
+        from . import vadcut
+
+        chunks = vadcut.detect_speech(audio, params=vad_parameters(self.cfg))
+        print(f"  {vadcut.describe(chunks, len(audio))}")
+        if not chunks:
+            return None, []
+        return vadcut.concat_speech(audio, chunks), chunks
 
     def _speech_only(self, wav: Path):
         """(áudio a entregar ao modelo, trechos de fala em amostras | None).
@@ -92,12 +114,7 @@ class MlxWhisperProvider:
         try:
             from . import vadcut
 
-            audio = vadcut.load_audio(wav)
-            chunks = vadcut.detect_speech(audio, params=vad_parameters(self.cfg))
-            print(f"  {vadcut.describe(chunks, len(audio))}")
-            if not chunks:
-                return None, []
-            return vadcut.concat_speech(audio, chunks), chunks
+            return self._recortar(vadcut.load_audio(wav))
         except Exception as e:
             log.warning("recorte de fala (VAD) indisponível (%s); transcrevendo o áudio inteiro no MLX", e)
             print(f"AVISO: filtro de voz indisponível ({e}); áudio inteiro ao modelo")
@@ -115,25 +132,26 @@ class MlxWhisperProvider:
                 log.info("%s: nenhum trecho com fala; nada a transcrever", Path(wav).name)
                 return []
             # mlx_whisper aceita o caminho OU o waveform (float32 16 kHz) direto
-            result = mlx_whisper.transcribe(
-                audio_in,
+            kwargs = dict(
                 path_or_hf_repo=self._repo(),
                 language=self.cfg.language or None,
                 initial_prompt=self.cfg.hotwords or None,  # hotwords via prompt (sem param dedicado)
                 condition_on_previous_text=False,
             )
+            kwargs.update(self._extra_kwargs())
+            result = mlx_whisper.transcribe(audio_in, **kwargs)
         except Exception as e:
             # espelho do fallback CUDA→CPU: deixa o motivo visível e refaz em CPU
             log.warning("MLX falhou em runtime (%s); refazendo com faster-whisper em CPU", e)
             print(f"AVISO: MLX/Metal falhou ({e}); usando CPU")
-            self._fallback = Transcriber(self.cfg, force_cpu=True)
+            self._fallback = self._make_fallback()
             self.device_used = self._fallback.ensure_loaded()
             return self._fallback.transcribe(wav, on_progress)
         out: list[Segment] = []
         for s in result.get("segments", []):
             text = (s.get("text") or "").strip()
             if text:
-                out.append(Segment(start=float(s["start"]), end=float(s["end"]), text=text))
+                out.append(self._segment(s, text))
         if chunks:
             # o modelo viu o áudio recortado: devolve os tempos ao relógio do stream
             from . import vadcut

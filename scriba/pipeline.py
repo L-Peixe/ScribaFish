@@ -128,7 +128,7 @@ def transcribe_folder(folder: Path, force_cpu: bool = False, transcriber: Transc
             # nunca hotwords no motor novo: no silêncio do mic a lista voltava em laço
             # ("Google Tag Manager" ×54, call de 05/11 19h58)
             whisper = dataclasses.replace(cfg.whisper, hotwords="")
-            transcriber = motor_novo.WordTranscriber(whisper, force_cpu=force_cpu, prompt=prompt)
+            transcriber = motor_novo.transcritor(whisper, force_cpu=force_cpu, prompt=prompt)
         else:
             # o Whisper também recebe os termos aprendidos e aceitos (#227) no prompt
             from . import vocab_learn

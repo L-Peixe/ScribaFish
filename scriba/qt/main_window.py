@@ -503,7 +503,7 @@ class MainWindow(QWidget):
 
     def show_update(self, ver: str) -> None:
         self._update_ver = ver
-        self._update_lbl.setText(f"Nova versão v{ver} disponível")
+        self._update_lbl.setText(f"Atualização: {ver}")
         self._update_lbl.setStyleSheet(f"color:{theme.active().ok}; font-weight:bold;")
         self._update_btn.setText("Atualizar" if updates.is_git_install() else "Baixar")
         self._update_bar.show()

@@ -121,14 +121,16 @@ class WordTranscriberTests(unittest.TestCase):
 
 
 class ChaveTests(unittest.TestCase):
-    def test_padrao_e_o_classico(self):
-        self.assertEqual(config.Whisper().motor, "classico")
-        self.assertFalse(motor_novo.ativo(config.Whisper()))
+    def test_padrao_e_o_novo(self):
+        # ligado de fábrica desde 01/12 (instalação da Giovana): quem instala o fork testa o fork
+        self.assertEqual(config.Whisper().motor, "novo")
+        self.assertTrue(motor_novo.ativo(config.Whisper()))
+        self.assertFalse(motor_novo.ativo(config.Whisper(motor="classico")))
         self.assertEqual(config.Diarization().model_novo, "pyannote/speaker-diarization-community-1")
 
     def test_config_padrao_traz_as_chaves(self):
         data = tomllib.loads(config.DEFAULT_CONFIG)
-        self.assertEqual(data["whisper"]["motor"], "classico")
+        self.assertEqual(data["whisper"]["motor"], "novo")
         self.assertEqual(data["diarization"]["model_novo"], "pyannote/speaker-diarization-community-1")
 
     def test_novo_so_com_o_whisper_local(self):
@@ -544,6 +546,131 @@ class CadastrarEuTests(unittest.TestCase):
         ok, chamadas, saida, _store = self._rodar([d])
         self.assertEqual((ok, chamadas), (0, []))
         self.assertIn("microfone não está", saida[0])
+
+
+class MotorNovoNoMacTests(unittest.TestCase):
+    """Mac com chip Apple (01/12, Giovana): o motor novo roda no MLX, pedindo a hora de cada
+    palavra. O mlx_whisper é dublado: aqui não há Metal; a confirmação é no Mac."""
+
+    SR = 16000
+
+    def _cfg(self, **kw):
+        base = dict(motor="novo", model="large-v3-turbo", language="pt", hotwords="", vad_filter=False)
+        base.update(kw)
+        return config.Whisper(**base)
+
+    def _mac(self, mlx_ok=True):
+        return [mock.patch.object(sys, "platform", "darwin"),
+                mock.patch("platform.machine", return_value="arm64"),
+                mock.patch("scriba.stt_mlx.mlx_disponivel", return_value=mlx_ok)]
+
+    def _no_mac(self, fn, mlx_ok=True):
+        ps = self._mac(mlx_ok)
+        for p in ps:
+            p.start()
+        try:
+            return fn()
+        finally:
+            for p in reversed(ps):
+                p.stop()
+
+    @staticmethod
+    def _mlx(segments):
+        fake = mock.Mock()
+        fake.transcribe.return_value = {"segments": segments}
+        return fake
+
+    def test_ativo_no_mac_com_mlx(self):
+        self.assertTrue(self._no_mac(lambda: motor_novo.ativo(self._cfg())))
+        # o motor da Apple e a nuvem não dão palavras: seguem no clássico
+        self.assertFalse(self._no_mac(lambda: motor_novo.ativo(self._cfg(engine="cloud"))))
+
+    def test_transcritor_escolhe_o_mlx_no_mac_e_o_faster_whisper_fora(self):
+        tr = self._no_mac(lambda: motor_novo.transcritor(self._cfg(), prompt="Reunião com X."))
+        self.assertIsInstance(tr, motor_novo.MlxWordTranscriber)
+        self.assertEqual(tr.prompt, "Reunião com X.")
+        with mock.patch.object(sys, "platform", "win32"):
+            self.assertIsInstance(motor_novo.transcritor(self._cfg()), motor_novo.WordTranscriber)
+        # sem o mlx_whisper instalado o Mac usa o faster-whisper, que também dá palavras
+        tr = self._no_mac(lambda: motor_novo.transcritor(self._cfg()), mlx_ok=False)
+        self.assertIsInstance(tr, motor_novo.WordTranscriber)
+
+    def test_pede_palavras_e_o_prompt_dos_clientes(self):
+        fake = self._mlx([{"start": 0.0, "end": 1.0, "text": " Olá mundo",
+                           "words": [{"word": " Olá", "start": 0.0, "end": 0.4, "probability": 0.9},
+                                     {"word": " mundo", "start": 0.5, "end": 1.0, "probability": 0.9}]},
+                          {"start": 1.0, "end": 2.0, "text": "  ", "words": []}])
+        tr = motor_novo.MlxWordTranscriber(self._cfg(), prompt="Reunião com Coney Play.")
+        with mock.patch.dict(sys.modules, {"mlx_whisper": fake}):
+            segs = tr.transcribe("mic.wav")
+        kw = fake.transcribe.call_args[1]
+        self.assertTrue(kw["word_timestamps"])
+        self.assertEqual(kw["initial_prompt"], "Reunião com Coney Play.")
+        self.assertFalse(kw["condition_on_previous_text"])
+        self.assertEqual(len(segs), 1)
+        self.assertIsInstance(segs[0], WordSegment)
+        self.assertEqual(segs[0].words, [(0.0, 0.4, " Olá"), (0.5, 1.0, " mundo")])
+
+    def test_sem_prompt_nao_manda_initial_prompt(self):
+        fake = self._mlx([])
+        tr = motor_novo.MlxWordTranscriber(self._cfg(hotwords=""))
+        with mock.patch.dict(sys.modules, {"mlx_whisper": fake}):
+            tr.transcribe("mic.wav")
+        self.assertIsNone(fake.transcribe.call_args[1]["initial_prompt"])
+
+    def test_palavras_voltam_ao_relogio_do_stream_depois_do_recorte(self):
+        import numpy as np
+
+        # 60 s de áudio, fala em 10–15 s e 30–33 s; o modelo viu 8 s emendados
+        audio = np.zeros(60 * self.SR, dtype=np.float32)
+        chunks = [{"start": 10 * self.SR, "end": 15 * self.SR}, {"start": 30 * self.SR, "end": 33 * self.SR}]
+        fake = self._mlx([{"start": 4.0, "end": 6.0, "text": "antes depois",
+                           "words": [{"word": " antes", "start": 4.0, "end": 4.8},
+                                     {"word": " depois", "start": 5.2, "end": 6.0}]}])
+        tr = motor_novo.MlxWordTranscriber(self._cfg(vad_filter=True))
+        with mock.patch.dict(sys.modules, {"mlx_whisper": fake}), \
+                mock.patch.multiple("scriba.vadcut", load_audio=mock.Mock(return_value=audio),
+                                    detect_speech=mock.Mock(return_value=chunks)):
+            segs = tr.transcribe("mic.wav")
+        # "antes" ficou no 1º trecho (14,0 s) e "depois" no 2º (30,2 s): a voz de cada uma
+        # é decidida pela hora real dela
+        self.assertEqual(segs[0].words, [(14.0, 14.8, " antes"), (30.2, 31.0, " depois")])
+        self.assertEqual((segs[0].start, segs[0].end), (14.0, 31.0))
+
+    def test_mlx_quebrado_cai_no_faster_whisper_com_palavras(self):
+        fake = mock.Mock()
+        fake.transcribe.side_effect = RuntimeError("metal explodiu")
+        reserva = mock.Mock()
+        reserva.ensure_loaded.return_value = "cpu"
+        reserva.transcribe.return_value = ["seg"]
+        tr = motor_novo.MlxWordTranscriber(self._cfg(), prompt="P")
+        with mock.patch.dict(sys.modules, {"mlx_whisper": fake}), \
+                mock.patch.object(motor_novo, "WordTranscriber", return_value=reserva) as wt:
+            self.assertEqual(tr.transcribe("mic.wav"), ["seg"])
+        self.assertEqual(wt.call_args[1], {"force_cpu": True, "prompt": "P"})
+        self.assertEqual(tr.device_used, "cpu")
+
+    def test_retranscrever_sem_o_prompt_e_com_a_hora_somada(self):
+        import numpy as np
+
+        fake = self._mlx([{"start": 0.5, "end": 1.5, "text": " fala real",
+                           "words": [{"word": " fala", "start": 0.5, "end": 0.9},
+                                     {"word": " real", "start": 1.0, "end": 1.5}]}])
+        tr = motor_novo.MlxWordTranscriber(self._cfg(), prompt="Nomes: GTM, Tag Manager.")
+        with mock.patch.dict(sys.modules, {"mlx_whisper": fake}):
+            out = tr.retranscrever(np.zeros(3 * self.SR, dtype=np.float32), 100.0)
+        kw = fake.transcribe.call_args[1]
+        self.assertNotIn("initial_prompt", kw)   # a defesa refaz SEM o vocabulário
+        self.assertTrue(kw["word_timestamps"])
+        self.assertEqual(out[0].words, [(100.5, 100.9, " fala"), (101.0, 101.5, " real")])
+        self.assertEqual((out[0].start, out[0].end), (100.5, 101.5))
+
+    def test_a_defesa_refaz_pelo_mlx(self):
+        """A defesa só refaz com quem sabe `retranscrever`: o MLX agora sabe."""
+        from scriba import defesa
+
+        self.assertTrue(hasattr(motor_novo.MlxWordTranscriber(self._cfg()), "retranscrever"))
+        self.assertTrue(callable(defesa.defender))
 
 
 if __name__ == "__main__":

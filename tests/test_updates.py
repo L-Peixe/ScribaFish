@@ -46,52 +46,64 @@ class IsNewerTests(unittest.TestCase):
         self.assertFalse(up._is_newer("0.2.0", "lixo"))
 
 
-class ManifestTests(unittest.TestCase):
-    def setUp(self):
-        self._orig = up._http_json
+class ScribaFishTests(unittest.TestCase):
+    """O aviso olha o main do ScribaFish pelo git (01/12): o manifesto do Allan avisava
+    as versões DELE, com o "Baixar" levando ao instalador dele."""
 
-    def tearDown(self):
-        up._http_json = self._orig
+    def _git(self, fetch_rc=0, count="3", count_rc=0):
+        from unittest import mock
 
-    def test_latest_info_e_version(self):
-        up._http_json = lambda url, timeout: {"version": "9.9.9", "url": "http://x", "notes": "n"}
-        self.assertEqual(up.latest_info()["url"], "http://x")
-        self.assertEqual(up.latest_version(), "9.9.9")
-        self.assertEqual(up.download_url(), "http://x")
+        chamadas = []
 
-    def test_manifesto_malformado_vira_none(self):
-        up._http_json = lambda url, timeout: {"sem": "version"}
-        self.assertIsNone(up.latest_info())
-        self.assertIsNone(up.latest_version())
-        self.assertEqual(up.download_url(), up.RELEASES_PAGE)  # fallback
+        def fake(root, *args, timeout=120):
+            chamadas.append(args)
+            if args[0] == "fetch":
+                return mock.Mock(returncode=fetch_rc, stdout="", stderr="sem rede")
+            return mock.Mock(returncode=count_rc, stdout=count + "\n", stderr="")
+        return fake, chamadas
 
-    def test_rede_falha_vira_none(self):
-        def boom(url, timeout):
-            raise OSError("sem rede")
-        up._http_json = boom
-        self.assertIsNone(up.latest_info())
-        self.assertIsNone(up.latest_version())
+    def _com(self, fake, root=Path(".")):
+        from unittest import mock
 
-    def test_update_available(self):
-        up._http_json = lambda url, timeout: {"version": _bump(up.__version__)}
-        self.assertEqual(up.update_available(), _bump(up.__version__))
-        up._http_json = lambda url, timeout: {"version": up.__version__}
-        self.assertIsNone(up.update_available())  # igual → nada novo
+        return [mock.patch.object(up, "_git", fake), mock.patch.object(up, "repo_root", return_value=root)]
 
-    def test_download_url_prefere_instalador_do_so(self):
-        """#144: com installer_win/installer_mac no manifesto, o 'Baixar' cai direto
-        no instalador do SO; sem os campos (manifesto antigo), segue no url genérico."""
-        key = up._INSTALLER_KEYS.get(sys.platform)
-        manifest = {"version": "9.9.9", "url": "http://generico",
-                    "installer_win": "http://win.exe", "installer_mac": "http://mac.dmg"}
-        up._http_json = lambda url, timeout: dict(manifest)
-        if key:  # win32/darwin: campo do SO vence
-            self.assertEqual(up.download_url(), manifest[key])
-        else:    # linux: sem campo próprio, url genérico
-            self.assertEqual(up.download_url(), "http://generico")
-        # manifesto antigo (sem os campos novos) → retrocompatível
-        up._http_json = lambda url, timeout: {"version": "9.9.9", "url": "http://generico"}
-        self.assertEqual(up.download_url(), "http://generico")
+    def _rodar(self, fn, fake, root=Path(".")):
+        ps = self._com(fake, root)
+        for p in ps:
+            p.start()
+        try:
+            return fn()
+        finally:
+            for p in ps:
+                p.stop()
+
+    def test_conta_os_commits_do_main_do_scribafish(self):
+        fake, chamadas = self._git(count="3")
+        self.assertEqual(self._rodar(up.mudancas_novas, fake), 3)
+        self.assertEqual(chamadas[0][:3], ("fetch", "--quiet", "origin"))
+        self.assertIn("main", chamadas[0])
+        self.assertEqual(chamadas[1], ("rev-list", "--count", "HEAD..origin/main"))
+        self.assertEqual(self._rodar(up.update_available, fake), "3 mudanças novas no ScribaFish")
+
+    def test_em_dia_nao_avisa(self):
+        fake, _ = self._git(count="0")
+        self.assertEqual(self._rodar(up.mudancas_novas, fake), 0)
+        self.assertIsNone(self._rodar(up.update_available, fake))
+
+    def test_sem_rede_ou_sem_git_vira_none(self):
+        fake, _ = self._git(fetch_rc=1)
+        self.assertIsNone(self._rodar(up.mudancas_novas, fake))
+        self.assertIsNone(self._rodar(up.update_available, fake))
+        self.assertIsNone(self._rodar(up.mudancas_novas, fake, root=None))
+
+    def test_rotulo(self):
+        self.assertEqual(up.rotulo(1), "1 mudança nova no ScribaFish")
+        self.assertEqual(up.rotulo(2), "2 mudanças novas no ScribaFish")
+
+    def test_nao_consulta_mais_o_allan(self):
+        self.assertEqual(up.REPO, "L-Peixe/ScribaFish")
+        self.assertEqual(up.download_url(), "https://github.com/L-Peixe/ScribaFish")
+        self.assertFalse(hasattr(up, "MANIFEST_URL"))
 
 
 class FrozenInstallTests(unittest.TestCase):
@@ -106,8 +118,7 @@ class FrozenInstallTests(unittest.TestCase):
     def test_apply_em_instalacao_congelada_instrui_instalador(self):
         """Congelado não tem git: apply_git_update explica baixar o instalador novo
         (dados preservados) em vez da mensagem genérica de ZIP."""
-        orig_root, orig_http = up.repo_root, up._http_json
-        up._http_json = lambda url, timeout: {"version": "9.9.9", "url": "http://generico"}
+        orig_root = up.repo_root
         sys.frozen = True
         try:
             up.repo_root = lambda: None
@@ -117,7 +128,7 @@ class FrozenInstallTests(unittest.TestCase):
             self.assertIn("preservados", msg)
         finally:
             del sys.frozen
-            up.repo_root, up._http_json = orig_root, orig_http
+            up.repo_root = orig_root
 
 
 @unittest.skipUnless(sys.platform == "win32", "launcher pythonw/pythonww e paths C:\\ são do Windows")

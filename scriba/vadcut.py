@@ -100,13 +100,25 @@ class TimeMap:
 
 def restore_segments(segments: list[Segment], chunks: list[dict],
                      sample_rate: int = SAMPLE_RATE) -> list[Segment]:
-    """Segmentos transcritos no áudio recortado -> tempos do stream original."""
+    """Segmentos transcritos no áudio recortado -> tempos do stream original. Segmento
+    com a hora de cada palavra (motor novo do fork no MLX) tem as palavras remapeadas
+    também, uma a uma: a voz de cada palavra é decidida pela hora dela."""
     tm = TimeMap(chunks, sample_rate)
     out: list[Segment] = []
     for s in segments:
         start = tm.to_original(s.start)
         end = max(start, tm.to_original(s.end, is_end=True))
-        out.append(Segment(start=start, end=end, text=s.text))
+        words = getattr(s, "words", None)
+        if words:
+            from .motor_novo import WordSegment
+
+            novas = []
+            for a, b, t in words:
+                wa = tm.to_original(a)
+                novas.append((wa, max(wa, tm.to_original(b, is_end=True)), t))
+            out.append(WordSegment(start=start, end=end, text=s.text, words=novas))
+        else:
+            out.append(Segment(start=start, end=end, text=s.text))
     return out
 
 

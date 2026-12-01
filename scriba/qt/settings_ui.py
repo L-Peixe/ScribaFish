@@ -84,6 +84,8 @@ _STT_ENGINES = {"Local (Whisper)": "local", "Nuvem (Groq / OpenAI-compat)": "clo
 if sys.platform == "darwin":   # motor de fala da Apple (#222): macOS 26+, 100% no Mac
     _STT_ENGINES = {"Local (Whisper)": "local", "Apple (macOS 26+, no Mac)": "apple",
                     "Nuvem (Groq / OpenAI-compat)": "cloud"}
+# motor do fork ([whisper] motor, scriba/motor_novo.py): ligado de fábrica
+_MOTOR_FORK = {"Motor novo do ScribaFish": "novo", "Clássico (o do ScribaDev)": "classico"}
 _PROVIDERS = {"Claude (CLI)": "claude", "Ollama (local)": "ollama", "OpenAI-compatível": "openai"}
 _SUMMARY_MODELS = {"Haiku 4.5": "claude-haiku-4-5", "Sonnet 4.6": "claude-sonnet-4-6",
                    "Opus 4.8": "claude-opus-4-8"}
@@ -470,6 +472,9 @@ class SettingsWindow(QWidget):
     def _build_transcription_tab(self) -> None:
         f = self._tab("Transcrição")
         motor = self._choice(f, "Motor", "whisper", "engine", _STT_ENGINES)
+        motor_fork = self._choice(f, "Vozes e clientes", "whisper", "motor", _MOTOR_FORK,
+                                  hint="voz por palavra, clientes e vozes no microfone; só com o "
+                                       "Whisper local. A aba Clientes aparece ao reabrir esta janela")
         modelo = self._list_choice(f, "Modelo", "whisper", "model", _WHISPER_MODELS)
         dispositivo = self._choice(f, "Dispositivo", "whisper", "device", _WHISPER_DEVICES)
         self._choice(f, "Idioma", "whisper", "language", _WHISPER_LANGS)
@@ -504,7 +509,7 @@ class SettingsWindow(QWidget):
         self._text(cl, "Modelo (nuvem)", "whisper", "cloud_model", placeholder="ex.: whisper-large-v3")
         # cada controle só vale com o seu motor: os outros ficam esmaecidos (o Whisper,
         # com a Apple escolhida, segue como reserva se o motor da Apple falhar)
-        whisper = [modelo, dispositivo, av.parentWidget()]
+        whisper = [motor_fork, modelo, dispositivo, av.parentWidget()]
         por_motor = {"apple": [ap.parentWidget()] if ap else [], "cloud": [cl.parentWidget()]}
 
         def _sync_motor(_=None) -> None:
@@ -1017,8 +1022,9 @@ class SettingsWindow(QWidget):
         ver = QLabel(updates.build_string()); ver.setProperty("role", "muted"); lay.addWidget(ver)
         desc = QLabel("Gravação e transcrição automática de reuniões (Teams, Zoom, Meet) — 100% local e privado.")
         desc.setProperty("role", "muted"); desc.setWordWrap(True); lay.addWidget(desc)
-        link = QLabel('Repositório: <a href="https://github.com/allanrmartins/ScribaDev">'
-                      'github.com/allanrmartins/ScribaDev</a>')
+        link = QLabel('Repositório: <a href="https://github.com/L-Peixe/ScribaFish">'
+                      'github.com/L-Peixe/ScribaFish</a> (fork do '
+                      '<a href="https://github.com/allanrmartins/ScribaDev">ScribaDev</a>)')
         link.setOpenExternalLinks(True); lay.addWidget(link)
         lic = QLabel("Licença: MIT © Allan Martins e contribuidores")
         lic.setProperty("role", "muted"); lay.addWidget(lic)
@@ -1372,19 +1378,19 @@ class SettingsWindow(QWidget):
         from .. import updates
 
         try:
-            latest = updates.latest_version()
+            novas = updates.mudancas_novas()
         except Exception:
-            latest = None
-        self._about_ready.emit(latest)
+            novas = None
+        self._about_ready.emit(novas)
 
-    def _show_about_update(self, latest) -> None:
+    def _show_about_update(self, novas) -> None:
         from .. import __version__, updates
 
         self._about_update_btn.setVisible(False)
-        if latest is None:
+        if novas is None:
             self._about_status.setText("Não consegui verificar — sem internet ou serviço indisponível.")
-        elif updates._is_newer(__version__, latest):
-            self._about_status.setText(f"Nova versão v{latest} disponível — recomendado atualizar.")
+        elif novas > 0:
+            self._about_status.setText(f"{updates.rotulo(novas)} — recomendado atualizar.")
             self._about_update_btn.setText("Atualizar agora" if updates.is_git_install() else "Baixar")
             self._about_update_btn.setVisible(True)
         else:

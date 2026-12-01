@@ -123,8 +123,9 @@ vad_filter = true
 hotwords = ""
 vocab_fix = true                   # corrige a grafia dos termos do vocabulário na transcrição ("S 80" -> SE80)
 # Motor do fork: "novo" = hora de cada palavra + voz por palavra + modelo de vozes
-# [diarization] model_novo; "classico" = o de sempre. Só vale para o Whisper local.
-motor = "classico"
+# [diarization] model_novo; "classico" = o de sempre. Vale para o Whisper local (faster-whisper
+# ou MLX no Mac); o motor da Apple e a nuvem ficam no clássico.
+motor = "novo"
 {_H["engine"]}
 engine = "local"
 live = false                       # só engine=apple: transcreve durante a call (ao fim, só vozes + resumo)
@@ -247,8 +248,9 @@ class Whisper:
     # essencial no da Apple (que ignora o vocabulário)
     vocab_fix: bool = True
     # Motor do fork (scriba/motor_novo.py): "novo" = hora de cada palavra, voz por palavra e
-    # o modelo de vozes [diarization] model_novo. "classico" = o de sempre. Só o Whisper local.
-    motor: str = "classico"
+    # o modelo de vozes [diarization] model_novo. "classico" = o de sempre. Só o Whisper local
+    # (faster-whisper ou MLX). Ligado de fábrica no fork; a chave fica na aba Transcrição.
+    motor: str = "novo"
     engine: str = "local"              # local (Whisper) | apple (macOS 26+) | cloud (Groq/OpenAI-compat STT)
     # Só com engine=apple: transcreve DURANTE a call; ao fim só faltam vozes + resumo (#222)
     live: bool = False
@@ -464,7 +466,7 @@ vad_filter = {_b(w.vad_filter)}        # transcrever só trechos com fala (Siler
 # Vocabulário para guiar a transcrição (o jargão da sua área; vazio = sem viés):
 hotwords = {_s(w.hotwords)}
 vocab_fix = {_b(w.vocab_fix)}          # corrige a grafia dos termos do vocabulário na transcrição
-motor = {_s(w.motor)}          # classico | novo (voz por palavra; só o Whisper local)
+motor = {_s(w.motor)}          # classico | novo (voz por palavra; Whisper local ou MLX)
 engine = {_s(w.engine)}          # {_H["engine_save"]}
 live = {_b(w.live)}                  # só engine=apple: transcreve durante a call
 cloud_base_url = {_s(w.cloud_base_url)}   # vazio = Groq (.../openai/v1)

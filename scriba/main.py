@@ -743,7 +743,7 @@ class ScribaApp:
     def _on_update_result(self, ver, announce: bool) -> None:
         self.update_news = ver
         if ver:
-            self._toast("ScribaDev — atualização", f"Nova versão v{ver} disponível.")
+            self._toast("ScribaDev — atualização", f"{ver}: abra o app e clique em Atualizar.")
             if self.main_win:
                 self.main_win.show_update(ver)
         elif announce:

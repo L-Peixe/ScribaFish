@@ -470,7 +470,7 @@ def machine_report(recordings_dir=None) -> str:
     return "\n".join(linhas) + "\n"
 
 
-GH_NEW_ISSUE = "https://github.com/allanrmartins/ScribaDev/issues/new"
+GH_NEW_ISSUE = "https://github.com/L-Peixe/ScribaFish/issues/new"
 
 
 def bug_report_url(tail_lines: int = 50, max_url: int = 7500) -> str:
