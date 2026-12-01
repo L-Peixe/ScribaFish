@@ -1,12 +1,13 @@
-"""Checagem e aplicação de atualizações do ScribaDev.
+"""Checagem e aplicação de atualizações do ScribaFish (o fork do ScribaDev).
 
-- CHECAGEM (qualquer usuário, sem token): lê um MANIFESTO público de versão (um Gist
-  com {"version","url","notes"}). Funciona mesmo com o repositório-fonte PRIVADO — não
-  embute segredo no cliente (regra do roadmap). Allan publica a versão "liberada" lá;
-  bumpar = editar o Gist.
+- CHECAGEM (instalação via git): `git fetch` do `main` do ScribaFish e quantos commits
+  ele tem que esta instalação não tem. O fork não publica versão (o número segue o do
+  Allan, 1.4.27), e o manifesto do Allan (um Gist) avisava as versões DELE: no Mac da
+  Giovana, "1.4.29 disponível", com o "Baixar" levando ao instalador do Allan. Decisão
+  do Lucas (01/12/2026): o aviso olha o ScribaFish, e o Gist não é mais consultado.
 - APLICAÇÃO (só instalação via git/editável): `git pull --ff-only` na pasta-fonte +
-  reinstala (pip -e) se as dependências mudaram. Instalação sem git → abre o link do
-  manifesto (download/instruções).
+  reinstala (pip -e) se as dependências mudaram. Instalação sem git → abre a página
+  do ScribaFish.
 
 Tudo defensivo: rede/git nunca levanta para o chamador (UI/CLI). Versão local: fonte
 única em scriba.__version__.
@@ -14,26 +15,19 @@ Tudo defensivo: rede/git nunca levanta para o chamador (UI/CLI). Versão local: 
 
 from __future__ import annotations
 
-import json
 import logging
 import re
 import subprocess
 import sys
-import urllib.request
 from pathlib import Path
 
 from . import __version__
 
 log = logging.getLogger("scriba.updates")
 
-REPO = "allanrmartins/ScribaDev"
-RELEASES_PAGE = f"https://github.com/{REPO}/releases"
-# Manifesto PÚBLICO de versão (Gist sob a conta pessoal). Token-free; cobre git e ZIP.
-# Bumpar a versão liberada = editar este Gist (campo "version").
-MANIFEST_URL = (
-    "https://gist.githubusercontent.com/allanrmartins/"
-    "90154257cbf89ebc146cfbecdac53701/raw/latest.json"
-)
+REPO = "L-Peixe/ScribaFish"
+RELEASES_PAGE = f"https://github.com/{REPO}"
+BRANCH = "main"   # o que se compara com a instalação: o main do ScribaFish
 _NO_WINDOW = getattr(subprocess, "CREATE_NO_WINDOW", 0)
 
 
@@ -94,76 +88,42 @@ def build_string() -> str:
     return _BUILD_CACHE
 
 
-# -- checagem (manifesto público) -------------------------------------------
+# -- checagem (main do ScribaFish, pelo git) ---------------------------------
 
-def _http_json(url: str, timeout: float):
-    req = urllib.request.Request(url, headers={
-        "User-Agent": f"ScribaDev/{__version__}", "Accept": "application/json"})
-    with urllib.request.urlopen(req, timeout=timeout) as r:
-        return json.loads(r.read().decode("utf-8"))
-
-
-# Campos OPCIONAIS por SO (#228): um release só de Mac sobe só o "version_mac" e quem
-# está no Windows não é avisado. Sem o campo do SO, vale o "version" de sempre - que é
-# também o que as versões antigas do app leem (retrocompatível).
-_SO_KEYS = {"win32": "win", "darwin": "mac"}
-
-
-def _for_this_os(data: dict, platform: str | None = None) -> dict:
-    """O manifesto como ESTE sistema o enxerga: version_<so>/notes_<so> por cima dos
-    campos gerais quando existem e são válidos."""
-    so = _SO_KEYS.get(platform or sys.platform)
-    if not so:
-        return data
-    out = dict(data)
-    if _parse_ver(data.get(f"version_{so}")):
-        out["version"] = data[f"version_{so}"]
-    if data.get(f"notes_{so}"):
-        out["notes"] = data[f"notes_{so}"]
-    return out
-
-
-def latest_info(timeout: float = 4.0) -> dict | None:
-    """Manifesto público de versão: {'version': 'X.Y.Z', 'url': '<download>', 'notes'},
-    já com a versão/notas DESTE sistema (ver `_for_this_os`). None se indisponível (sem
-    rede) ou malformado. Não levanta. O `?cb=` fura o cache de CDN do raw do Gist (que
-    servia a versão antiga por minutos), então o aviso é imediato."""
-    import time
-
+def mudancas_novas(timeout: float = 30) -> int | None:
+    """Quantos commits o `main` do ScribaFish tem que esta instalação não tem (`git
+    fetch` + `rev-list`). None se não deu para ver: sem git, sem rede, remoto que não
+    responde. Não levanta."""
+    root = repo_root()
+    if root is None:
+        return None
     try:
-        data = _http_json(f"{MANIFEST_URL}?cb={int(time.time())}", timeout)
-        if isinstance(data, dict) and _parse_ver(data.get("version")):
-            return _for_this_os(data)
+        f = _git(root, "fetch", "--quiet", "origin", BRANCH, timeout=timeout)
+        if f.returncode != 0:
+            log.debug("git fetch falhou: %s", (f.stderr or f.stdout).strip())
+            return None
+        r = _git(root, "rev-list", "--count", f"HEAD..origin/{BRANCH}", timeout=10)
+        return int(r.stdout.strip()) if r.returncode == 0 else None
     except Exception as e:
-        log.debug("manifesto de versão indisponível: %s", e)
-    return None
+        log.debug("checagem de atualização indisponível: %s", e)
+        return None
 
 
-def latest_version(timeout: float = 4.0) -> str | None:
-    """Última versão publicada (do manifesto) como 'X.Y.Z', ou None se indisponível."""
-    info = latest_info(timeout)
-    return info.get("version") if info else None
+def rotulo(n: int) -> str:
+    """O aviso para a tela: '1 mudança nova no ScribaFish' / 'N mudanças novas…'."""
+    return f"{n} mudança nova no ScribaFish" if n == 1 else f"{n} mudanças novas no ScribaFish"
 
 
-def update_available(timeout: float = 4.0) -> str | None:
-    """Versão nova (str) se o manifesto tiver algo MAIOR que a local; senão None."""
-    latest = latest_version(timeout)
-    return latest if _is_newer(__version__, latest) else None
-
-
-# Campos OPCIONAIS do manifesto com o instalador por SO (#144/épico #138). Instalações
-# git antigas só leem "version"/"url" e seguem funcionando (retrocompatível); quando o
-# campo do SO existe, o "Baixar" cai DIRETO no arquivo certo em vez da página de releases.
-_INSTALLER_KEYS = {"win32": "installer_win", "darwin": "installer_mac"}
+def update_available(timeout: float = 30) -> str | None:
+    """O aviso (str) se o main do ScribaFish tiver commit que esta instalação não tem;
+    senão None (também quando não deu para ver)."""
+    n = mudancas_novas(timeout)
+    return rotulo(n) if n else None
 
 
 def download_url() -> str:
-    """Link de download p/ ESTA instalação: o instalador do SO quando o manifesto o
-    publica (installer_win/installer_mac), senão o `url` genérico do manifesto,
-    senão a página de releases."""
-    info = latest_info() or {}
-    key = _INSTALLER_KEYS.get(sys.platform)
-    return (info.get(key) if key else None) or info.get("url") or RELEASES_PAGE
+    """Instalação sem git: a página do ScribaFish (o fork não tem instalador)."""
+    return RELEASES_PAGE
 
 
 def is_frozen_install() -> bool:

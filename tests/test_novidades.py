@@ -12,29 +12,8 @@ os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
 from scriba import novidades, updates, util  # noqa: E402
 
-MANIFESTO = {"version": "1.4.27", "url": "u", "notes": "geral",
-             "version_mac": "1.4.28", "notes_mac": "só mac"}
-
-
-class ManifestoPorSistemaTests(unittest.TestCase):
-    def test_cada_sistema_ve_a_sua_versao(self):
-        self.assertEqual(updates._for_this_os(MANIFESTO, "darwin")["version"], "1.4.28")
-        self.assertEqual(updates._for_this_os(MANIFESTO, "darwin")["notes"], "só mac")
-        self.assertEqual(updates._for_this_os(MANIFESTO, "win32")["version"], "1.4.27")   # sem version_win
-        self.assertEqual(updates._for_this_os(MANIFESTO, "linux")["version"], "1.4.27")
-
-    def test_campo_do_sistema_invalido_cai_no_geral(self):
-        m = dict(MANIFESTO, version_mac="lixo")
-        self.assertEqual(updates._for_this_os(m, "darwin")["version"], "1.4.27")
-
-    def test_release_so_de_mac_nao_avisa_o_windows(self):
-        m = {"version": "1.4.26", "version_mac": "1.4.27"}
-        with mock.patch.object(updates, "_http_json", return_value=m), \
-                mock.patch.object(updates, "__version__", "1.4.26"):
-            with mock.patch.object(sys, "platform", "win32"):
-                self.assertIsNone(updates.update_available())
-            with mock.patch.object(sys, "platform", "darwin"):
-                self.assertEqual(updates.update_available(), "1.4.27")
+# (o manifesto por sistema do Allan, #228, saiu no fork em 01/12: o aviso olha o main do
+# ScribaFish pelo git; ver tests/test_updates.py, ScribaFishTests)
 
 
 FAKE = [

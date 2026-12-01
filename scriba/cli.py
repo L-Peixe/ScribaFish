@@ -566,12 +566,11 @@ def _ts_add(args, tsdb) -> int:
 def _resolve_project(tsdb, client_id: int | None, code: str) -> tuple[int | None, str]:
     """(project_id, project_text): o código casa com um projeto cadastrado do
     cliente resolvido, senão fica como texto cru."""
-    text = (code or "").strip()
+    text = tsdb.normalize_project_code(code)
     if client_id is not None and text:
-        match = [p for p in tsdb.list_projects(client_id)
-                 if p["code"].casefold() == text.casefold()]
-        if match:
-            return match[0]["id"], ""
+        pid = tsdb.find_project(client_id, text)
+        if pid is not None:
+            return pid, ""
     return None, text
 
 
@@ -785,17 +784,17 @@ def cmd_show(args) -> int:
 def cmd_update(args) -> int:
     """`scribadev update`: checa a última versão no GitHub e, se for instalação via git,
     aplica com `git pull`. `--check` só informa, sem aplicar."""
-    from . import __version__, updates
+    from . import updates
 
-    latest = updates.latest_version()
-    if latest is None:
-        print("não consegui checar atualizações (sem internet ou GitHub indisponível).")
+    novas = updates.mudancas_novas()
+    if novas is None:
+        print("não consegui checar atualizações (sem git, sem internet ou GitHub indisponível).")
         return 1
-    print(f"versão atual: {__version__}  ·  última publicada: {latest}")
-    if not updates._is_newer(__version__, latest):
+    print(f"versão atual: {updates.build_string()}  ·  comparando com o {updates.BRANCH} do {updates.REPO}")
+    if not novas:
         print("Você já está na versão mais recente.")
         return 0
-    print(f"Nova versão disponível: v{latest}")
+    print(updates.rotulo(novas))
     if args.check:
         if updates.is_git_install():
             print("  rode `scribadev update` (sem --check) para aplicar via git pull.")
@@ -912,6 +911,23 @@ def cmd_doctor(args) -> int:
         if sys.platform != "darwin":
             _print(_OK, "import pyaudiowpatch", "não se aplica neste SO (captura é Windows-only por ora)")
         _print(_OK, "import windows_toasts", "não se aplica neste SO (toasts são Windows-only)")
+
+    # motor novo do fork: liga sozinho com o Whisper local (faster-whisper ou MLX)
+    if cfg:
+        try:
+            from . import motor_novo
+            from .transcription import effective_engine
+
+            kind = effective_engine(cfg.whisper)
+            if motor_novo.ativo(cfg.whisper):
+                _print(_OK, "Motor novo", f"voz por palavra, clientes e vozes no microfone ({kind})")
+            elif (cfg.whisper.motor or "").strip().lower() == "novo":
+                _print(_WARN, "Motor novo", f"desligado: o motor \"{kind}\" não dá a hora das palavras "
+                       "(Transcrição → Motor = Local)")
+            else:
+                _print(_WARN, "Motor novo", "desligado (Transcrição → Vozes e clientes = Clássico)")
+        except Exception as e:
+            _print(_WARN, "Motor novo", f"erro ao checar ({e})")
 
     # GPU — CUDA no Windows/Linux; Metal via MLX no Apple Silicon (#104, M5)
     if sys.platform == "darwin":
@@ -1145,7 +1161,12 @@ def cmd_doctor(args) -> int:
             gpu = diarize_mod.device_label(diarize_mod.pick_device(torch), torch)
             if cfg.diarization.hf_token:
                 mode = "pergunta nº de participantes" if cfg.diarization.ask_speakers else "automático"
-                _print(_OK, "Diarização", f"habilitada em {gpu}; modelo {cfg.diarization.model}; {mode}")
+                from . import motor_novo
+
+                # o motor novo troca o modelo de vozes (model_novo): o doctor diz o que roda de fato
+                dz_model = (motor_novo.diarization_cfg(cfg.diarization).model
+                            if motor_novo.ativo(cfg.whisper) else cfg.diarization.model)
+                _print(_OK, "Diarização", f"habilitada em {gpu}; modelo {dz_model}; {mode}")
             else:
                 _print(_WARN, "Diarização", "habilitada mas SEM token HF — configure na aba Gravação")
         else:

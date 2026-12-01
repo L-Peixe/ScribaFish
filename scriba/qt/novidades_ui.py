@@ -10,7 +10,7 @@ from PySide6.QtWidgets import QFrame, QHBoxLayout, QLabel, QScrollArea, QVBoxLay
 from .. import __version__
 from . import theme, widgets
 
-RELEASES_URL = "https://github.com/allanrmartins/ScribaDev/releases"
+RELEASES_URL = "https://github.com/L-Peixe/ScribaFish/commits/main"
 
 
 def _label(texto: str, *, role: str | None = None, size: float | None = None,

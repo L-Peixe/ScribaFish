@@ -128,7 +128,7 @@ def transcribe_folder(folder: Path, force_cpu: bool = False, transcriber: Transc
             # nunca hotwords no motor novo: no silêncio do mic a lista voltava em laço
             # ("Google Tag Manager" ×54, call de 05/11 19h58)
             whisper = dataclasses.replace(cfg.whisper, hotwords="")
-            transcriber = motor_novo.WordTranscriber(whisper, force_cpu=force_cpu, prompt=prompt)
+            transcriber = motor_novo.transcritor(whisper, force_cpu=force_cpu, prompt=prompt)
         else:
             # o Whisper também recebe os termos aprendidos e aceitos (#227) no prompt
             from . import vocab_learn
@@ -369,6 +369,25 @@ def _mark_failed(folder: Path, exc: BaseException) -> None:
         pass  # meta ilegível: o supervisor (app) ainda marca failed pelo rc
 
 
+def _split_by_titles(folder: Path) -> None:
+    """Calls emendadas pelo título (espera + outra call): corta antes do resumo e
+    anota as partes novas em `split_parts`, para o app pôr na fila. Falha no corte
+    não derruba o processamento: sai uma nota só, como antes."""
+    from . import split
+
+    try:
+        parts = split.split_by_titles(folder)
+    except Exception as e:
+        print(f"corte pelo título falhou, segue numa nota só: {e}")
+        return
+    if not parts:
+        return
+    meta_path = folder / "meta.json"
+    meta = json.loads(meta_path.read_text(encoding="utf-8"))
+    meta["split_parts"] = [str(p) for p in parts]
+    _write_meta(meta_path, meta)
+
+
 def process_folder(folder: Path, force_cpu: bool = False, transcriber: TranscriptionProvider | None = None,
                    num_speakers: int | None = None, num_speakers_mic: int | None = None,
                    clientes: list[str] | None = None) -> Path | None:
@@ -418,6 +437,7 @@ def process_folder(folder: Path, force_cpu: bool = False, transcriber: Transcrip
             return None
         from . import notes
 
+        _split_by_titles(folder)
         # o resumo é espera legítima de rede/CLI (sem CPU, sem log por minutos):
         # a sentinela fica suspensa; ali quem vigia é o timeout do resumo (pai)
         idlewatch.suspend()

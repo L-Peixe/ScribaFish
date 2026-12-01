@@ -1,5 +1,10 @@
 # ScribaDev
 
+> **Este é o ScribaFish**, um fork do ScribaDev com o motor de transcrição e vozes trocado (voz por palavra,
+> clientes, vozes no microfone). **Instalar no Mac:** [docs/fork/instalar-no-mac.md](docs/fork/instalar-no-mac.md).
+> O plano e o que mudou: [docs/fork/plano-2026-11-06-motor-novo.md](docs/fork/plano-2026-11-06-motor-novo.md).
+> Para instalar o fork, clone `https://github.com/L-Peixe/ScribaFish.git`, não o repositório do Allan citado abaixo.
+
 > 🎙️ Gravação, transcrição e ata automáticas das suas reuniões — Teams, Zoom, Google Meet e afins no navegador — 100% local e privado.
 
 [![License: MIT](https://img.shields.io/badge/license-MIT-green.svg)](LICENSE)

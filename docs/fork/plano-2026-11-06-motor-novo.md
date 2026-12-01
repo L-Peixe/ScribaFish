@@ -13,7 +13,7 @@
 | 4. Três modos de velocidade | 🚫 cancelada em 08/11 pelo Lucas: medido, o completo do laboratório não rendeu mais que o rápido de hoje e custa 5× o tempo (ver "Medido", 07/11 — rápido × completo) |
 | 7, 8 | ⏳ não começadas (avaliado em 08/11) |
 | 6. Clientes e vocabulário | ✅ no app atrás de `motor = "novo"` (ver "Clientes e vocabulário" abaixo). Pasta de trabalho do Lucas lida em 07/11: 17 clientes |
-| 10. Para outras pessoas usarem | ⏳ não começada (avaliado em 07/11): Mac, Atualizar pelo ScribaFish, cadastro da voz pela tela, instalação |
+| 10. Para outras pessoas usarem | 🔶 em teste (01/12): motor novo no MLX, ligado de fábrica com chave na tela, Atualizar pelo ScribaFish e o guia `docs/fork/instalar-no-mac.md`. ⏳ A Giovana conferir no M1 de 8 GB; falta o cadastro da voz pela tela |
 | 5. Vozes no microfone | ✅ no app atrás de `motor = "novo"` e de 2+ pessoas no mic (ver "Vozes no microfone" abaixo); call de 05/11 19h58: 14 de 15 falas com o nome certo |
 | 9. GitHub pessoal | ✅ `L-Peixe/ScribaFish` (ver "Git") |
 
@@ -22,7 +22,11 @@
 `diarize.assign_speakers`: voz pelo meio da palavra, o turno mais curto na sobreposição, a voz da vizinha na fresta,
 fala nova onde a voz muda ou há pausa > 1,5 s) e o `diarization_cfg` (troca o modelo e liga `reduce_small_first`). O
 `pipeline.transcribe_folder` desvia em dois pontos quando `motor_novo.ativo()`; cadastro de voz, junção, notas e resumo
-seguem iguais. Motor da Apple, nuvem e MLX não dão palavras e ficam no clássico. No `diarize.py` do Allan, só a redução
+seguem iguais. No Mac com chip Apple, `motor_novo.transcritor` escolhe o `MlxWordTranscriber` (o provider MLX do
+Allan com `word_timestamps`, o prompt dos clientes e `retranscrever` para a defesa; o recorte de silêncio do `vadcut`
+remapeia cada palavra; se o MLX falhar, o reserva é o `WordTranscriber` em CPU). Motor da Apple e nuvem não dão
+palavras e ficam no clássico. Desde 01/12 o padrão é `motor = "novo"` e a chave fica na tela (Transcrição → "Vozes e
+clientes"); o `scribadev doctor` diz se ele está ativo e com qual motor. No `diarize.py` do Allan, só a redução
 das vozes ao nº informado ganhou o ramo `durations` (voz com < 5% da fala sai primeiro), desligado no clássico. O modo
 exclusivo do `community-1` **não** é usado: na bancada deu o mesmo 17 de 17, e usá-lo pedia mexer mais no `diarize.py`.
 
@@ -67,9 +71,9 @@ nada muda.
 **De onde o app roda:** o app que grava as calls roda do `../APP`, um clone do `main` do ScribaFish (instalação
 editável no venv do ScribaDev: `pip install -e ../APP --no-deps`), com `motor = 'novo'` no
 `%LOCALAPPDATA%\ScribaDev\config.toml`. A `APP` não se edita: ela só muda com PR mergeado + o Lucas rodando
-`git pull --ff-only` nela e reabrindo o app. O botão "Atualizar" **não** traz os PRs do ScribaFish: ele compara o número
-da versão com o do repositório do Allan (`updates.REPO`) e, com os dois em 1.4.27, responde "já está na versão mais
-recente" (07/11, depois do merge do PR #2). O trabalho em andamento fica na `FORK` e nunca chega às calls. **Desfazer:**
+`git pull --ff-only` nela e reabrindo o app. Desde 01/12 o aviso e o botão "Atualizar" olham o `main` do ScribaFish
+(`updates.mudancas_novas`: `git fetch` + commits que faltam) e não consultam mais o Gist do Allan; o botão faz o mesmo
+`git pull --ff-only`. O trabalho em andamento fica na `FORK` e nunca chega às calls. **Desfazer:**
 `pip install -e ../REPO --no-deps` no venv e `motor = 'classico'`; o `../REPO` (1.4.21, do Allan) ficou intacto, e a cópia
 dos bancos e do config de antes da troca está em `%LOCALAPPDATA%\ScribaDev\backup-2026-11-06-antes-do-fork`.
 
@@ -84,17 +88,18 @@ indo à Anthropic, por desenho; a alternativa local é `[summary] provider = "ol
 checagem de versão no Gist do Allan (sem dado seu), o Hugging Face (modelos de voz) e, se ligada, a transcrição na nuvem
 (Groq, desligada no Lucas).
 
-**Próximo passo:** conferir a primeira call real com o motor novo quando houver uma; depois, a etapa 7 (nome das vozes)
-ou a 10 (para outras pessoas usarem), na ordem que o Lucas escolher.
+**Próximo passo:** a Giovana instalar pelo `docs/fork/instalar-no-mac.md` e mandar o que o guia pede (motor no
+MLX ou em CPU, tempo e pico de memória no M1 de 8 GB); conferir a primeira call real com o motor novo; depois, a etapa
+7 (nome das vozes) ou o resto da 10, na ordem que o Lucas escolher.
 
 **Git:** `origin` = `git@github-lpeixe:L-Peixe/ScribaFish.git` (push pela chave SSH da L-Peixe, blueprint FREELAS
 §4.2), e-mail local `lucaspquimico@gmail.com`, push para o `upstream` desligado. PR **dentro do ScribaFish** (base
 `main`), nunca no repositório do Allan. O `gh` e o Chrome estão logados como `devsummus`: o Claude abre o PR com o
 token da L-Peixe (blueprint FREELAS §4.2); o Auto-fix desses PRs o app não liga. **Versões do Allan: não entram**
 (decisão do Lucas, 07/11). Nunca o "Sync fork" do GitHub (é o único caminho pelo qual o código dele chegaria ao
-ScribaFish); algo dele que interesse entra a pedido do Lucas, num PR com teste. O app ainda lê o manifesto do Allan
-(`updates.MANIFEST_URL`) só para o aviso de versão nova; quando ele publica uma, o "Atualizar" faz `git pull` do
-**ScribaFish**, nunca do Allan.
+ScribaFish); algo dele que interesse entra a pedido do Lucas, num PR com teste, por `git cherry-pick -x` (o commit
+leva a origem). Já entraram assim, em 01/12: `297c570`, `59ff19c`, `4139570`, `a1b684e` e `5e999fe` (até a 1.4.29 dele).
+O app não lê mais nada do Allan: aviso, links de novidades e de relatar problema apontam para o ScribaFish.
 
 ## Medido
 
@@ -223,6 +228,12 @@ inteiro com o nº de vozes, e o nome de cada voz dado pelo conteúdo.
   **"Manter o Claude"** como provedor do resumo, a checagem de versão do Gist do Allan **"Deixar como está"**. O treino
   com os dados da conta, *"acabei de desligar isso"* (o Lucas, em claude.ai → Privacy): a Anthropic guarda o enviado
   por 30 dias, não 5 anos.
+- **Mac da Giovana (01/12, múltipla escolha):** pedido *"deixar o ambiente pronto o suficiente… para eu passar para a
+  Giovana testar no Mac dela… o computador dela só tem 8 GB… é o M1"*, com o processo *"configurável de qual a potência
+  do computador"*. Do Allan: **"As 4 + revisão das horas"** (Dock do Mac, caixinha do macOS 27, call em espera em duas
+  notas, nº de participantes preservado e a revisão da janela de apontamentos; prints, gravação de teste, ao vivo e aba
+  Vocabulário ficaram de fora). Motor no Mac: **"Sim, ligar no MLX"**. Aviso de versão: **"Olhar o ScribaFish"**
+  (substitui o "Deixar como está" de 10/11 para o Gist do Allan).
 
 ## Regras do fork
 
@@ -254,14 +265,13 @@ Cada etapa mede na bancada antes de ligar: palavras, falas com a voz certa (gaba
    do cliente; o Lucas confirma na tela de vozes.
 8. **Importar áudio de celular:** arrastar um arquivo → vira uma reunião de uma trilha, com o nº de pessoas.
 9. ✅ feita (GitHub pessoal: ver "Git" no topo).
-10. **Para outras pessoas usarem** (Giovana e Bruno, no Mac; avaliado em 07/11, não começada):
-    - **Mac:** no Mac com chip Apple o app usa o MLX, que hoje não devolve a hora das palavras para o motor novo
-      (`motor_novo.ativo` exige o faster-whisper). Lá o motor novo e a pergunta do microfone não aparecem. O
-      `mlx-whisper` aceita `word_timestamps`: falta ligar e medir.
-    - **Atualizar:** o botão compara a versão com o manifesto do Allan; para quem instalar do ScribaFish, ele precisa
-      olhar o `main` do ScribaFish.
-    - **Cadastrar a própria voz** pela tela, não pelo comando `cadastrar-eu`.
-    - **Instalação** a partir do ScribaFish, com o passo a passo para Windows e Mac.
+10. **Para outras pessoas usarem** (Giovana e Bruno, no Mac; em teste desde 01/12):
+    - ✅ **Mac:** o motor novo roda no MLX com a hora das palavras (`MlxWordTranscriber`), testado com o MLX simulado.
+      ⏳ **Falta a Giovana confirmar no M1 de 8 GB** (o guia diz o que mandar: as linhas do `process.log`, a duração, o
+      tempo até a nota e o pico de memória por `/usr/bin/time -l`).
+    - ✅ **Atualizar** pelo `main` do ScribaFish. ✅ **Instalação** no Mac: `docs/fork/instalar-no-mac.md`.
+    - ⏳ **Cadastrar a própria voz** pela tela, não pelo comando `cadastrar-eu`.
+    - ⏳ O link "relatar problema" aponta para as Issues do ScribaFish, que estão **desligadas** no GitHub (01/12).
 
 ## Riscos
 
@@ -319,3 +329,9 @@ Cada etapa mede na bancada antes de ligar: palavras, falas com a voz certa (gaba
   `scriba/ai.py`). Achado de 09/11: o resumo das 19h tocou o alarme do Lucas, e uma chamada de teste respondeu com o
   primeiro título do CLAUDE.md dele e a lista de conectores. Isolada, ela responde "NENHUMA" e nenhum hook roda.
   Decisões de privacidade em "Decisões".
+- **2026-12-01** — preparo do Mac da Giovana (branch `preparar-mac`). Achado: no Mac o motor novo desligava sozinho (só
+  aceitava o faster-whisper) e vinha desligado de fábrica sem chave na tela, e o aviso de versão do Allan (1.4.29)
+  levaria o "Baixar" ao instalador dele. Agora: motor novo no MLX, ligado de fábrica, chave "Vozes e clientes" na aba
+  Transcrição, linha "Motor novo" no `doctor`, aviso e Atualizar pelo `main` do ScribaFish, links do app no ScribaFish,
+  5 correções do Allan por cherry-pick e o guia `docs/fork/instalar-no-mac.md`. Memória num M1 de 8 GB: nada do motor
+  novo sobe o pico (Whisper solto antes das vozes, vozes em pedaços de 3 min); o guia lista o que baixar se pesar.

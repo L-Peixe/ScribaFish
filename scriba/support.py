@@ -23,7 +23,7 @@ from . import __version__, updates, util
 
 log = logging.getLogger("scriba.support")
 
-REPO_ISSUES_NEW = "https://github.com/allanrmartins/ScribaDev/issues/new"
+REPO_ISSUES_NEW = "https://github.com/L-Peixe/ScribaFish/issues/new"
 
 
 def issue_url(title: str, body: str) -> str:

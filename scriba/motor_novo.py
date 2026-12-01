@@ -35,14 +35,30 @@ class WordSegment(Segment):
     words: list[Word] = field(default_factory=list)
 
 
+MOTORES_COM_PALAVRAS = ("faster-whisper", "mlx")
+
+
 def ativo(cfg: Whisper, force_cpu: bool = False) -> bool:
-    """O motor novo vale nesta máquina? Só com `motor = "novo"` e o faster-whisper local:
-    o motor da Apple, a nuvem e o MLX não devolvem a hora das palavras."""
+    """O motor novo vale nesta máquina? Só com `motor = "novo"` e um Whisper local, que
+    devolve a hora das palavras: o faster-whisper (Windows, Linux) ou o MLX (Mac com chip
+    Apple). O motor da Apple e a nuvem não devolvem, e ficam no clássico."""
     from .transcription import effective_engine
 
+    # sem a chave (objeto de teste, config de fora do dataclass) segue o clássico; o
+    # padrão do fork é "novo" no próprio `config.Whisper`
     if (getattr(cfg, "motor", "classico") or "classico").strip().lower() != "novo":
         return False
-    return effective_engine(cfg, force_cpu) == "faster-whisper"
+    return effective_engine(cfg, force_cpu) in MOTORES_COM_PALAVRAS
+
+
+def transcritor(cfg: Whisper, force_cpu: bool = False, prompt: str = ""):
+    """O transcritor do motor novo para esta máquina: o MLX no Mac com chip Apple, o
+    faster-whisper no resto. Os dois devolvem `WordSegment` e sabem `retranscrever`."""
+    from .transcription import effective_engine
+
+    if effective_engine(cfg, force_cpu) == "mlx":
+        return MlxWordTranscriber(cfg, prompt=prompt)
+    return WordTranscriber(cfg, force_cpu=force_cpu, prompt=prompt)
 
 
 def diarization_cfg(cfg: Diarization) -> Diarization:
@@ -100,6 +116,77 @@ class WordTranscriber(Transcriber):
                 out.append(WordSegment(start=float(s.start), end=float(s.end), text=text, words=words))
             if on_progress:
                 on_progress(float(s.end))
+        return out
+
+
+def _palavras_mlx(s: dict) -> list[Word]:
+    """As palavras de um segmento do mlx_whisper ({"word", "start", "end"}) no formato
+    do motor novo, o mesmo do faster-whisper: (início, fim, texto com o espaço inicial)."""
+    out: list[Word] = []
+    for w in s.get("words") or []:
+        try:
+            out.append((float(w["start"]), float(w["end"]), str(w["word"])))
+        except (KeyError, TypeError, ValueError):
+            continue
+    return out
+
+
+def _mlx_provider():
+    from .stt_mlx import MlxWhisperProvider
+
+    return MlxWhisperProvider
+
+
+class MlxWordTranscriber(_mlx_provider()):
+    """O provider MLX do Allan (Mac com chip Apple) pedindo a hora de cada palavra e o
+    prompt dos clientes, como o `WordTranscriber`. O recorte de silêncio do MLX
+    (`vadcut`) remapeia as palavras também. Se o MLX falhar, o reserva é o
+    `WordTranscriber` em CPU: mais lento, mas segue com palavras e com a defesa."""
+
+    def __init__(self, cfg: Whisper, prompt: str = ""):
+        super().__init__(cfg)
+        self.prompt = (prompt or "").strip()
+
+    def _make_fallback(self):
+        return WordTranscriber(self.cfg, force_cpu=True, prompt=self.prompt)
+
+    def _extra_kwargs(self) -> dict:
+        return {"word_timestamps": True, "initial_prompt": self.prompt or None}
+
+    def _segment(self, s: dict, text: str) -> Segment:
+        return WordSegment(start=float(s["start"]), end=float(s["end"]), text=text,
+                           words=_palavras_mlx(s))
+
+    def retranscrever(self, audio, inicio: float) -> list[Segment]:
+        """Um trecho (numpy, 16 kHz) de novo, SEM o prompt, para a defesa. Horas somadas
+        a `inicio`. Mesmo contrato do `WordTranscriber.retranscrever`."""
+        self.ensure_loaded()  # MLX que não importa vira o reserva em CPU aqui
+        if self._fallback is not None:
+            return self._fallback.retranscrever(audio, inicio)
+        import mlx_whisper
+
+        from . import vadcut
+        from .transcriber import vad_enabled
+
+        audio_in, chunks = audio, None
+        if vad_enabled(self.cfg):
+            audio_in, chunks = self._recortar(audio)
+            if audio_in is None:
+                return []
+        result = mlx_whisper.transcribe(audio_in, path_or_hf_repo=self._repo(),
+                                        language=self.cfg.language or None,
+                                        condition_on_previous_text=False, word_timestamps=True)
+        segs: list[Segment] = []
+        for s in result.get("segments", []):
+            text = (s.get("text") or "").strip()
+            if text:
+                segs.append(self._segment(s, text))
+        if chunks:
+            segs = vadcut.restore_segments(segs, chunks)
+        out: list[Segment] = []
+        for s in segs:
+            words = [(a + inicio, b + inicio, t) for a, b, t in getattr(s, "words", [])]
+            out.append(WordSegment(start=s.start + inicio, end=s.end + inicio, text=s.text, words=words))
         return out
 
 

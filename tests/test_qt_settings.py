@@ -553,8 +553,12 @@ class SettingsTests(unittest.TestCase):
         win = SettingsWindow(self._app())
         win._show_about_update(None)
         self.assertIn("Não consegui", win._about_status.text())
-        win._show_about_update("99.9.9")                        # versão futura -> há update
+        win._show_about_update(3)                               # 3 commits novos no ScribaFish
+        self.assertIn("3 mudanças novas no ScribaFish", win._about_status.text())
         self.assertFalse(win._about_update_btn.isHidden())      # botão marcado visível
+        win._show_about_update(0)                               # em dia
+        self.assertIn("mais recente", win._about_status.text())
+        self.assertTrue(win._about_update_btn.isHidden())
 
 
 if __name__ == "__main__":
