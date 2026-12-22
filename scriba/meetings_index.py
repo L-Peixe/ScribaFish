@@ -190,7 +190,7 @@ def _extract(folder: Path) -> dict | None:
         "title": (meta.get("title") or "").strip(),
         "client": (meta.get("client") or "").strip(),
         "meeting_title": (meta.get("meeting_title") or "").strip(),
-        "export_path": meta.get("export_path") or "",
+        "export_path": util.exported_note(folder, meta),
         "participants": parts,
         "action_items": action_items,
         "body": _summary_body(md),
@@ -353,7 +353,7 @@ def reindex(recordings_dir=None) -> int:
             conn.execute("DELETE FROM action_items")
             conn.execute("DELETE FROM participants")
             conn.execute("DELETE FROM meetings")
-        for meta_path in sorted(recordings_dir.rglob("meta.json")):
+        for meta_path in sorted(util.iter_metas(recordings_dir)):
             rec = _extract(meta_path.parent)
             if rec is None:
                 continue

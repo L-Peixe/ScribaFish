@@ -341,6 +341,8 @@ def _cut(folder: Path, meta: dict, offset: float, ff: list[str]) -> tuple[Path, 
     transcript_path = folder / "transcript.json"
     meta_path = folder / "meta.json"
     streams = meta.get("streams", {})
+    if any(Path(st["file"]).name != st["file"] for st in streams.values() if st.get("file")):
+        raise SplitError("o meta.json aponta áudio fora da pasta da gravação")
     src = {key: folder / st["file"] for key, st in streams.items() if st.get("file")}
     missing = [str(p) for p in src.values() if not p.exists()]
     if missing:

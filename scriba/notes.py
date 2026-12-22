@@ -440,7 +440,8 @@ def _summary_call(body: str, meeting: str, timeout: int, folder: Path, *, notes_
     prompt.md sobre `body`. `notes_mode=False` → `body` é a transcrição crua; `True` → são as
     notas das partes (map-reduce), rotuladas como cobrindo a reunião inteira.
 
-    cwd=folder mantém o claude fora de qualquer projeto (sem CLAUDE.md alheio no contexto);
+    Sem cwd: o claude roda na pasta do app (fora de qualquer projeto, sem CLAUDE.md alheio no
+    contexto), nunca na da gravação;
     hidden_window=False de propósito — roda no worker (console já oculto) e forçar
     CREATE_NO_WINDOW dispararia o bug do Windows Terminal (ver promptgen._call_claude)."""
     from . import ai
@@ -453,7 +454,7 @@ def _summary_call(body: str, meeting: str, timeout: int, folder: Path, *, notes_
                     "em ordem cronológica — trate como a transcrição) ===\n\n" + body)
     else:
         payload += f"\n\n=== TRANSCRIÇÃO ===\n\n{body}"
-    return ai.complete(SYSTEM_PROMPT, payload, timeout=timeout, cwd=folder, hidden_window=False,
+    return ai.complete(SYSTEM_PROMPT, payload, timeout=timeout, hidden_window=False,
                        cli_wait=_SUMMARY_CLI_WAIT_S)
 
 
@@ -466,7 +467,7 @@ def _summarize_part(body: str, i: int, total: int, timeout: int, folder: Path) -
     header = f"TRECHO {i}/{total} (ordem cronológica):{_vocabulary_block()}"
     for _ in (1, 2):
         out = ai.complete(_MAP_SYSTEM, f"{header}\n\n{body}",
-                          timeout=timeout, cwd=folder, hidden_window=False,
+                          timeout=timeout, hidden_window=False,
                           cli_wait=_SUMMARY_CLI_WAIT_S)
         if out:
             return out
@@ -674,7 +675,7 @@ def scan_meetings_by_status(recordings_dir, statuses) -> list[dict]:
     (fonte da verdade). Nunca levanta: pasta/meta ilegível é pulado."""
     out: list[dict] = []
     try:
-        metas = list(Path(recordings_dir).rglob("meta.json"))
+        metas = util.iter_metas(recordings_dir)
     except OSError:
         return out
     wanted = set(statuses)
@@ -874,7 +875,7 @@ def _rewrite_export_paths(cfg, new_dir: Path, moved: set[str]) -> None:
     """Aponta o `export_path` dos meta.json das gravações para as notas já movidas p/
     `new_dir` (casa pelo nome do arquivo, tolerando o dir antigo Scriba/ScribaDev)."""
     rec_dir = cfg.output.resolved_recordings_dir()
-    for meta_path in rec_dir.rglob("meta.json"):
+    for meta_path in util.iter_metas(rec_dir):
         try:
             meta = json.loads(meta_path.read_text(encoding="utf-8"))
         except (OSError, ValueError):
@@ -945,7 +946,7 @@ def _note_targets(folder: Path, meta: dict) -> list[Path]:
     (meta['export_path'], se houver). Fonte única usada por update_note_meta e
     relabel_speakers (#94)."""
     targets = [folder / "notas.md"]
-    export = meta.get("export_path")
+    export = util.exported_note(folder, meta)
     if export:
         targets.append(Path(export))
     return targets

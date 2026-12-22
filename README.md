@@ -135,7 +135,7 @@ No macOS, o equivalente é `./setup.sh`. Veja o [CONTRIBUTING.md](CONTRIBUTING.m
 | O quê | Onde (padrão) | Configurável? |
 |---|---|---|
 | Notas finais (`.md`) | `%LOCALAPPDATA%\ScribaDev\Notas\` | ✅ janela de Configurações |
-| Gravações (uma pasta por reunião, em árvore por data e nomeada com o título da nota: `2026\06\12\16-34_Boleto não gerado em produção\`) | `C:\temp\scribadev\gravacoes\` | ✅ janela de Configurações |
+| Gravações (uma pasta por reunião, em árvore por data e nomeada com o título da nota: `2026\06\12\16-34_Boleto não gerado em produção\`) | `%LOCALAPPDATA%\ScribaDev\gravacoes\` | ✅ janela de Configurações |
 | Prompt do resumo (`prompt.md`) | `%LOCALAPPDATA%\ScribaDev\prompt.md` | ✅ aba Resumo (editor embutido) |
 | Config, logs e ambiente Python | `%LOCALAPPDATA%\ScribaDev\` | — |
 
@@ -272,7 +272,7 @@ whisper: large-v3-turbo (cuda)
 **[00:00:45] Eu:** Entendi. O campo MATNR vem da MARA?
 ```
 
-O `notas.md` é formatado para ser **usado como contexto numa IA** (Claude Code, etc.): o **Objetivo** classifica a atividade — a call pode ser desenvolvimento, análise/debug de standard, estimativa de esforço, suporte a funcional ou a outro ABAP — e o **Detalhamento** se molda a ela; **Regras de negócio** captura algoritmos e definições funcionais ditos na conversa, e **Pendências** aponta o que ainda não está definido para a IA não presumir. A cópia final vai para `%LOCALAPPDATA%\ScribaDev\Notas\` — e cada reunião vive numa pasta própria em `C:\temp\scribadev\gravacoes\` (árvore `AAAA\MM\DD\`, renomeada com o título da nota), onde a gravação termina **arquivada em Opus 16 kHz mono** (~20 MB/hora em vez de ~1,3 GB de WAV cru — exatamente o formato que o Whisper consome, sem perda para transcrição). Se a gravação vier incompleta (app encerrado no meio da call, microfone que parou), a nota **avisa no topo** a partir de que minuto o áudio se perdeu. Tudo configurável na janela de Configurações, incluindo a **retenção**: gravações já transcritas são apagadas após N dias (padrão 30; a nota final nunca é tocada).
+O `notas.md` é formatado para ser **usado como contexto numa IA** (Claude Code, etc.): o **Objetivo** classifica a atividade — a call pode ser desenvolvimento, análise/debug de standard, estimativa de esforço, suporte a funcional ou a outro ABAP — e o **Detalhamento** se molda a ela; **Regras de negócio** captura algoritmos e definições funcionais ditos na conversa, e **Pendências** aponta o que ainda não está definido para a IA não presumir. A cópia final vai para `%LOCALAPPDATA%\ScribaDev\Notas\` — e cada reunião vive numa pasta própria em `%LOCALAPPDATA%\ScribaDev\gravacoes\` (árvore `AAAA\MM\DD\`, renomeada com o título da nota), onde a gravação termina **arquivada em Opus 16 kHz mono** (~20 MB/hora em vez de ~1,3 GB de WAV cru — exatamente o formato que o Whisper consome, sem perda para transcrição). Se a gravação vier incompleta (app encerrado no meio da call, microfone que parou), a nota **avisa no topo** a partir de que minuto o áudio se perdeu. Tudo configurável na janela de Configurações, incluindo a **retenção**: gravações já transcritas são apagadas após N dias (padrão 30; a nota final nunca é tocada).
 
 ## Configuração
 
@@ -317,7 +317,7 @@ hotkey = "ctrl+alt+r"    # atalho global gravar/parar; vazio desativa
 
 [output]
 export_dir = ""          # vazio = %LOCALAPPDATA%\ScribaDev\Notas
-recordings_dir = ""      # vazio = C:\temp\scribadev\gravacoes (criada automaticamente)
+recordings_dir = ""      # vazio = %LOCALAPPDATA%\ScribaDev\gravacoes (criada automaticamente)
 ```
 
 O ScribaDev é focado em pt-BR por padrão, mas `language` e `hotwords` aceitam qualquer idioma/vocabulário suportado pelo Whisper.
@@ -367,7 +367,7 @@ Suporte a partir da **v1.4.0** (macOS 14.2+, Apple Silicon), contribuição do [
 
 - O **áudio nunca sai da sua máquina** — gravação e transcrição são 100% locais.
 - Com `[summary] enabled = true`, o **texto** da transcrição é enviado à Anthropic via Claude Code (a mesma conta/assinatura que você já usa). Desabilite para um fluxo 100% offline.
-- Gravações e transcrições ficam em `C:\temp\scribadev\gravacoes` (configurável), fora de pastas sincronizadas — e são **apagadas automaticamente** após o prazo de retenção (padrão 30 dias; `0` mantém para sempre); config e logs em `%LOCALAPPDATA%\ScribaDev`. Só o `.md` final vai para `%LOCALAPPDATA%\ScribaDev\Notas`.
+- Gravações e transcrições ficam em `%LOCALAPPDATA%\ScribaDev\gravacoes` (configurável), fora de pastas sincronizadas — e são **apagadas automaticamente** após o prazo de retenção (padrão 30 dias; `0` mantém para sempre); config e logs em `%LOCALAPPDATA%\ScribaDev`. Só o `.md` final vai para `%LOCALAPPDATA%\ScribaDev\Notas`.
 
 ## Aviso legal
 

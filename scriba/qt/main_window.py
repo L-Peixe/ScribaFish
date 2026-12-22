@@ -714,7 +714,7 @@ class MainWindow(QWidget):
         rl.addWidget(ico, 0, icon_align)
         mid = QVBoxLayout()
         mid.setSpacing(1)
-        tl = QLabel(_elide(title, 38))
+        tl = widgets.plain_label(_elide(title, 38))
         tl.setStyleSheet("font-weight:bold;")
         tl.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Preferred)  # encolhe, não empurra o chip
         subtitle.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Preferred)
@@ -736,7 +736,7 @@ class MainWindow(QWidget):
         chip = None
         client = (m.get("client") or "").strip()
         if client:
-            chip = QLabel(_elide(client, 18))
+            chip = widgets.plain_label(_elide(client, 18))
             chip.setStyleSheet(
                 f"background:{t.field}; color:{t.muted}; border-radius:9px;"
                 f" padding:1px 8px; font-size:{t.font_size_small}pt;")
@@ -925,7 +925,7 @@ class MainWindow(QWidget):
         note_path = (header_it.get("note_path") or "").strip()
         bits = [b for b in (header_it.get("title"), _short_date(header_it.get("started_at")),
                             header_it.get("client")) if b]
-        hdr = QLabel(_elide("  ·  ".join(bits), 52))
+        hdr = widgets.plain_label(_elide("  ·  ".join(bits), 52))
         hdr.setStyleSheet(f"color:{t.accent_hover}; font-weight:bold; font-size:{t.font_size_small}pt;")
         hdr.setCursor(Qt.PointingHandCursor)
         hdr.mousePressEvent = lambda _e, p=note_path: self._open_pending_hub(p)
@@ -949,7 +949,7 @@ class MainWindow(QWidget):
             bg, fg = t.warn, t.on_highlight
         else:
             bg, fg = t.field, t.muted
-        chip = QLabel(label.split()[0].upper()); chip.setObjectName("pendChip")
+        chip = widgets.plain_label(label.split()[0].upper()); chip.setObjectName("pendChip")
         chip.setStyleSheet(f"QLabel#pendChip {{ background:{bg}; color:{fg};"
                            f" border-radius:9px; padding:1px 7px; font-size:{t.font_size_small}pt; }}")
         return chip
@@ -969,7 +969,7 @@ class MainWindow(QWidget):
         chip = self._label_chip(it.get("label") or "")
         if chip is not None:
             rl.addWidget(chip, 0, Qt.AlignVCenter)
-        txt = QLabel(_elide(it.get("text") or it.get("raw") or "", 40))
+        txt = widgets.plain_label(_elide(it.get("text") or it.get("raw") or "", 40))
         txt.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Preferred)
         txt.setCursor(Qt.PointingHandCursor)
         txt.mousePressEvent = lambda _e, p=note_path: self._open_pending_hub(p)

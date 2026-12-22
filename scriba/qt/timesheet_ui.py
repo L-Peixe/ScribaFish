@@ -772,9 +772,9 @@ class TimesheetWindow(QWidget):
             import json
 
             d = datetime.fromisoformat(started_at)
-            day_dir = (self.app.cfg.output.resolved_recordings_dir()
-                       / f"{d.year:04d}" / f"{d.month:02d}" / f"{d.day:02d}")
-            for meta in day_dir.glob("*/meta.json"):
+            dia = f"{d.year:04d}/{d.month:02d}/{d.day:02d}/*/meta.json"
+            for meta in (m for raiz in util.recording_roots(self.app.cfg.output.resolved_recordings_dir())
+                         for m in raiz.glob(dia)):
                 try:
                     if json.loads(meta.read_text(encoding="utf-8")).get("started_at") == started_at:
                         return meta.parent
@@ -1084,10 +1084,10 @@ class TimesheetWindow(QWidget):
                     # ÚLTIMO para vencer o âmbar/apagado, com o porquê no tooltip
                     item.setForeground(0, QBrush(QColor(t.rec)))
                     item.setFont(0, bold)
-                    item.setToolTip(0, "Sobrepõe " + ", ".join(
+                    item.setToolTip(0, widgets.plain("Sobrepõe " + ", ".join(
                         f"{o['start_time']}-{o['end_time']} "
                         f"({o['client_name'] or o['client_text'] or 'sem cliente'})"
-                        for o in clashes[e["id"]]))
+                        for o in clashes[e["id"]])))
                 self._entry_items[item] = e
             entries = by_day.get(day, [])
             if entries:
@@ -1518,7 +1518,7 @@ class _RegisterClientDialog(QDialog):
         self.setWindowTitle("Cadastrar cliente")
         self._clients = clients
         lay = QVBoxLayout(self)
-        lay.addWidget(QLabel(f"A IA identificou o cliente como: “{raw}”"))
+        lay.addWidget(widgets.plain_label(f"A IA identificou o cliente como: “{raw}”"))
         self._new = QRadioButton(f"Criar o cliente “{raw}”")
         self._new.setChecked(True)
         self._alias = QRadioButton("É uma grafia (alias) do cliente existente:")

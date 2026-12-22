@@ -29,7 +29,10 @@ from . import util
 log = logging.getLogger("scriba.diagnostics")
 
 LOG_FILE = util.LOGS_DIR / "scriba.log"
-_SECRET_KEYS = ("hf_token", "api_key", "cloud_api_key")
+# chave de API pelo fim do nome (openai_api_key, hf_token...): a próxima já nasce coberta
+_SECRET_KEY_RE = re.compile(r"(?i)(?:api_?key|token|secret|password|senha)[\"']?\s*=")
+# opções que a pessoa preenche com nome de cliente ou de pasta
+_PRIVATE_KEY_RE = re.compile(r"\s*(?:hotwords|default_client|\w+_dir|db_path)\s*=")
 
 
 def read_tail(path, n: int = 800) -> str:
@@ -92,12 +95,14 @@ def filter_entries(entries, level_min: int = 0, date_br: str = "", time_from: st
 
 
 def redact_config(text: str) -> str:
-    """Esconde as chaves secretas (hf_token / api_key / cloud_api_key). Mesmo cifradas
-    (DPAPI, atreladas à máquina), não devem sair daqui."""
+    """Esconde as chaves secretas e o que a pessoa escreveu de cliente e de pasta. Mesmo
+    cifradas (DPAPI, atreladas à máquina), as chaves não devem sair daqui."""
     out = []
     for line in str(text).splitlines():
-        if any(line.lstrip().startswith(k) for k in _SECRET_KEYS):
-            out.append(line.split("=", 1)[0] + '= "***"  # redigido no diagnóstico')
+        nome, igual, valor = line.partition("=")
+        privado = _PRIVATE_KEY_RE.match(line) and valor.strip() not in ('""', "''")
+        if igual and (privado or _SECRET_KEY_RE.search(line)):
+            out.append(nome + '= "***"  # redigido no diagnóstico')
         else:
             out.append(line)
     return "\n".join(out) + ("\n" if text else "")
@@ -107,15 +112,37 @@ def redact_config(text: str) -> str:
 
 _MIN_VOCAB_LEN = 3   # valor curto demais ("PX") vira falso positivo com IGNORECASE
 
+# o que os logs põem depois do nome da pasta; no meio de um título, segue sendo título
+_FIM_DO_NOME = (r" -> | \(rc=-?\d+\):?\s*$| \(subprocesso: \w+\)\s*$| tinha \d+ call\(s\) emendada"
+                r"| saiu sem separar vozes| \(\d+ dias\)\s*$| — \.lock ativo|: |[\\/\"]|$")
+
 # Linhas cujo conteúdo livre NÃO vem de base local nenhuma (título de janela ao
-# vivo; nomes recém-diarizados de reunião que falhou antes de indexar): o que
-# vem depois do prefixo é redigido em bloco.
+# vivo; nomes recém-diarizados de reunião que falhou antes de indexar; termos ditos na
+# call): o que vem depois do prefixo é redigido em bloco. Mudou o texto de um log desses
+# (detector, main, pipeline, split, notes, motor_novo, speakers)? Mude a regra aqui.
 _LINE_RULES = (
     (re.compile(r"(possível nova call sem ciclo de mic:).*"), r"\1 [janela]"),
-    (re.compile(r"(vozes reconhecidas:).*"), r"\1 [pessoas]"),
+    (re.compile(r"(título da call:).*"), r"\1 [janela]"),
+    (re.compile(r"(call nova pelo título em \d+s:).*"), r"\1 [janela]"),
+    (re.compile(r"((?:reunião outra|mesma reunião pelo título) \().*(\) - )"), r"\1[janela]\2"),
+    (re.compile(r"(vozes reconhecidas:|vozes no mic:|voz reforçada:|voz cadastrada:).*"), r"\1 [pessoas]"),
+    (re.compile(r"(clientes da call).*"), r"\1: [clientes]"),
+    (re.compile(r"(vocabulário de ).*( no initial_prompt)"), r"\1[clientes]\2"),
+    (re.compile(r"(vocabulário: (?:\d+ termo\(s\)|termos novos)[^:]*:).*"), r"\1 [termos]"),
+    (re.compile(r"(clientes: lendo \d+ pasta\(s\) de ).*( \(\d+ caracteres\))"), r"\1[pasta]\2"),
+    (re.compile(r"(timesheet: import de ).*( -> \d+ novos)"), r"\1[planilha]\2"),
+    (re.compile(r"(timesheet: mês \S+ exportado para ).*"), r"\1[planilha]"),
+    (re.compile(r"(IA: resposta inesperada d[^:\r\n]*:).*"), r"\1 [resposta]"),
+    # pasta de gravação ou nota com o título no nome ("16-34_Título"), mesmo de reunião
+    # que já saiu das bases: fica a hora (e o _2 da segunda do mesmo minuto), sai o título
+    (re.compile(rf"(?<![\d-])((?:\d{{4}}-\d{{2}}-\d{{2}}_)?\d{{2}}-\d{{2}}(?:_\d{{1,2}})?)_"
+                rf"(?!(?:\d{{1,2}}|(?:\d{{1,2}}_)?reuniao(?:\.md(?:\.bak)?)?)(?:{_FIM_DO_NOME}))"
+                rf"[^\\/\r\n]*?(?={_FIM_DO_NOME})", re.MULTILINE), r"\1_[reuniao]"),
+    (re.compile(r"\b(?:hf_|sk-|gsk_)[\w-]{16,}"), "[chave]"),
 )
 # usuário do SO em caminhos (C:\Users\Fulano\..., /home/fulano/...)
-_USER_PATH_RE = re.compile(r"(?i)(?<=[/\\]users[/\\])[^/\\\s]+|(?<=/home/)[^/\s]+")
+# (com sobrenome e com a barra dobrada dos tracebacks e do JSON)
+_USER_PATH_RE = re.compile(r"(?i)([/\\]users[/\\]+|/home/)(?:[^/\\\r\n:*?\"'<>|]+(?=[/\\])|[^/\\\s]+)")
 
 # chaves do meta.json cujo valor é sensível (alimentam o vocabulário na hora
 # de empacotar a reunião com falha - que pode nem estar indexada ainda)
@@ -123,13 +150,28 @@ _META_VOCAB = (("client", "cliente"), ("title", "reuniao"),
                ("meeting_title", "reuniao"), ("teams_title", "reuniao"),
                ("window_title", "reuniao"))
 
+# o que o meta.json leva no zip: só campo técnico, por lista de inclusão. O resto vira
+# "[omitido]" (dá para ver que existia): campo novo com nome de gente não escapa.
+_META_TECNICO = frozenset((
+    "started_at", "ended_at", "status", "duration_seconds", "error", "interrupted", "motor",
+    "streams", "device_switches", "archive_format", "audio_removed", "num_speakers",
+    "num_speakers_mic", "whisper_model", "whisper_device", "diarization_model",
+    "diarization_error", "diarization_mic_error", "diarization_deferred", "defesa",
+    "vocab_fixes", "watchdog_requeued"))
+
+
+def technical_meta(meta: dict) -> dict:
+    """O meta.json sem título, cliente, nome, termo nem caminho."""
+    return {k: v if k in _META_TECNICO else "[omitido]" for k, v in meta.items()}
+
 _OFUSCACAO_NOTE = """\
 Dados pessoais foram OFUSCADOS automaticamente antes do empacotamento:
 - [cliente-N] / [pessoa-N] / [reuniao-N]: nomes de clientes, pessoas e reuniões.
   O MESMO número é sempre o MESMO valor - dá para correlacionar sem saber o nome.
 - [usuario]: o usuário do Windows/SO (aparece em caminhos).
-- [janela] / [pessoas]: trechos redigidos em bloco (título de janela ao vivo,
-  mapeamento de vozes da diarização).
+- [janela] / [pessoas] / [clientes] / [termos]: trechos redigidos em bloco (título de
+  janela ao vivo, vozes, clientes da call, termos ditos nela).
+- [omitido]: campo do meta.json que não é técnico.
 Nada disso faz diferença para a análise técnica do log; o restante (fluxo,
 erros, tracebacks, timing, versões) está intacto.
 """
@@ -182,6 +224,7 @@ class Scrubber:
             import getpass
 
             self.add(getpass.getuser(), "usuario")
+            self.add(Path.home().name, "usuario")
         except Exception:
             pass
         self._load_db(util.APP_DIR / "index.db", (
@@ -202,19 +245,33 @@ class Scrubber:
         ))
         if recordings_dir:
             try:
-                for meta_path in Path(recordings_dir).rglob("meta.json"):
+                for meta_path in util.iter_metas(recordings_dir):
                     name = meta_path.parent.name
                     if re.search(r"[^\W\d_]", name):   # só pasta RENOMEADA (tem letra)
                         self.add(name, "reuniao")
             except OSError:
                 pass
+        from . import clientes, speakers
+
+        for c in clientes.carregar():
+            self.add(c.get("nome"), "cliente")
+            for p in c.get("pessoas") or ():
+                self.add(p, "pessoa")
+        for voz in speakers.load_store():
+            if isinstance(voz, dict):
+                self.add(voz.get("name"), "pessoa")
 
     def add_meta(self, meta: dict) -> None:
         """Nomes do meta.json da reunião com falha (pode nem estar indexada)."""
         for key, kind in _META_VOCAB:
             self.add(meta.get(key), kind)
-        for p in meta.get("participants") or ():
+        for p in (*(meta.get("participants") or ()), *(meta.get("speakers_recognized") or ()),
+                  *(meta.get("speakers_mic") or ())):
             self.add(p.get("name") if isinstance(p, dict) else p, "pessoa")
+        for marca in meta.get("title_marks") or ():
+            self.add(marca.get("title") if isinstance(marca, dict) else marca, "reuniao")
+        for cid in meta.get("clientes") or ():
+            self.add(cid, "cliente")
 
     def _load_db(self, path, queries) -> None:
         path = Path(path)
@@ -246,7 +303,7 @@ class Scrubber:
         rx = self._compiled()
         if rx is not None:
             out = rx.sub(lambda m: self._tokens.get(m.group().casefold(), "[dado]"), out)
-        out = _USER_PATH_RE.sub("[usuario]", out)
+        out = _USER_PATH_RE.sub(r"\1[usuario]", out)
         for line_rx, repl in _LINE_RULES:
             out = line_rx.sub(repl, out)
         return out
@@ -506,7 +563,7 @@ def latest_failed(rec_dir) -> Path | None:
     """Pasta da reunião com falha (status failed/no_audio) mais RECENTE, ou None."""
     best, best_mtime = None, -1.0
     try:
-        for meta_path in Path(rec_dir).rglob("meta.json"):
+        for meta_path in util.iter_metas(rec_dir):
             try:
                 m = json.loads(meta_path.read_text(encoding="utf-8"))
             except (OSError, ValueError):
@@ -535,7 +592,7 @@ def latest_stuck(rec_dir) -> Path | None:
     """
     pior, pior_mtime = None, float("inf")
     try:
-        for meta_path in Path(rec_dir).rglob("meta.json"):
+        for meta_path in util.iter_metas(rec_dir):
             try:
                 m = json.loads(meta_path.read_text(encoding="utf-8"))
             except (OSError, ValueError):
@@ -562,7 +619,7 @@ def meetings_report(rec_dir) -> str:
     agora = time.time()
     achadas = []
     try:
-        for meta_path in Path(rec_dir).rglob("meta.json"):
+        for meta_path in util.iter_metas(rec_dir):
             try:
                 m = json.loads(meta_path.read_text(encoding="utf-8"))
             except (OSError, ValueError):
@@ -615,9 +672,11 @@ def _arquivos_da_reuniao(folder: Path, scrubber) -> list[tuple[str, str]]:
             continue
         if fn == "meta.json":
             try:
-                scrubber.add_meta(json.loads(text))
-            except ValueError:
-                pass
+                meta = json.loads(text)
+                scrubber.add_meta(meta)
+                text = json.dumps(technical_meta(meta), ensure_ascii=False, indent=2)
+            except (ValueError, AttributeError, TypeError):
+                text = "(meta.json ilegível)"
         out.append((fn, text))
     return out
 

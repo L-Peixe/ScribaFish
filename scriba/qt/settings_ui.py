@@ -16,6 +16,7 @@ Integração real com ScribaApp = fase C.
 from __future__ import annotations
 
 import dataclasses
+import html
 import logging
 import sys
 import threading
@@ -579,12 +580,12 @@ class SettingsWindow(QWidget):
         sugestoes = vocab_learn.suggestions()
         for item in sugestoes:
             n = len(item["meetings"])
-            linha(f"<b>{item['term']}</b> · em {n} reuniões",
+            linha(f"<b>{html.escape(item['term'])}</b> · em {n} reuniões",
                   ("Adicionar", muda(item["term"], vocab_learn.ACEITO)),
                   ("Ignorar", muda(item["term"], vocab_learn.RECUSADO)))
         aceitos = vocab_learn.accepted()
         for termo in aceitos:
-            linha(f"{termo} · no vocabulário", ("Remover", muda(termo, vocab_learn.RECUSADO)))
+            linha(f"<span>{html.escape(termo)}</span> · no vocabulário", ("Remover", muda(termo, vocab_learn.RECUSADO)))
         if not sugestoes and not aceitos:
             vazio = QLabel("Os termos técnicos das suas reuniões aparecem aqui quando se repetem "
                            "em 2 ou mais reuniões; você decide quais entram no vocabulário.")
@@ -1160,7 +1161,7 @@ class SettingsWindow(QWidget):
         """Nome da reunião com processamento ATIVO, ou None. Apagar o addons no meio
         de uma transcrição mata a transcrição (foi o que aconteceu na #176)."""
         try:
-            for meta_path in Path(self.app.cfg.output.resolved_recordings_dir()).rglob("meta.json"):
+            for meta_path in util.iter_metas(self.app.cfg.output.resolved_recordings_dir()):
                 if util.is_locked(meta_path.parent):
                     return meta_path.parent.name
         except Exception:

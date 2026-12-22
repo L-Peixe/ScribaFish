@@ -251,7 +251,7 @@ class ExportZipTests(unittest.TestCase):
         self.assertIn("[usuario]", log_txt)
         self.assertIn("vozes reconhecidas: [pessoas]", log_txt)
         self.assertIn("[reuniao-", log_txt)
-        self.assertIn("[cliente-", meta_txt)
+        self.assertIn("[omitido]", meta_txt)    # título e cliente: só campo técnico vai
         # o que o suporte precisa segue lá: fluxo e timing intactos
         self.assertIn("concluído", log_txt)
         self.assertIn("09:00:00", log_txt)

@@ -1245,6 +1245,8 @@ class ScribaApp:
                     f"botão direito na reunião → Reprocessar",
                 )
             return
+        from . import split
+
         export_path = title = None
         deferred = False
         sugeridos: list = []
@@ -1262,9 +1264,11 @@ class ScribaApp:
                 util.atomic_write_text(
                     meta_path, json.dumps(done_meta, ensure_ascii=False, indent=2))
                 log.info("%s tinha %d call(s) emendada(s): na fila", folder.name, len(split_parts))
+                raiz = split._base_dir_for(folder)
                 for part in split_parts:
-                    self.jobs.put(Path(part))
-            export_path = done_meta.get("export_path")
+                    if util.is_inside(part, raiz):
+                        self.jobs.put(Path(part))
+            export_path = util.exported_note(folder, done_meta)
             title = done_meta.get("title")
             deferred = bool(done_meta.get("diarization_deferred"))
             sugeridos = done_meta.get("vocab_suggested") or []
@@ -1418,7 +1422,7 @@ class ScribaApp:
         if not self.cfg.diarization.enabled:
             return
         folders = []
-        for meta_path in self.cfg.output.resolved_recordings_dir().rglob("meta.json"):
+        for meta_path in util.iter_metas(self.cfg.output.resolved_recordings_dir()):
             try:
                 meta = json.loads(meta_path.read_text(encoding="utf-8"))
             except Exception:
@@ -1442,7 +1446,7 @@ class ScribaApp:
 
         count = 0
         # rglob: acha reuniões na árvore ano/mês/dia E nas pastas legadas (planas)
-        for meta_path in sorted(self.cfg.output.resolved_recordings_dir().rglob("meta.json")):
+        for meta_path in sorted(util.iter_metas(self.cfg.output.resolved_recordings_dir())):
             try:
                 meta = json.loads(meta_path.read_text(encoding="utf-8"))
             except Exception:

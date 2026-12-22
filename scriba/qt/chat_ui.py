@@ -182,10 +182,10 @@ class ChatWindow(QWidget):
         lbl = QLabel()
         lbl.setWordWrap(True)
         lbl.setTextInteractionFlags(Qt.TextSelectableByMouse | Qt.LinksAccessibleByMouse)
-        lbl.setOpenExternalLinks(True)
-        if markdown:
-            lbl.setTextFormat(Qt.MarkdownText)   # render nativo (mata a mdview.py)
-        lbl.setText(text)
+        lbl.linkActivated.connect(widgets.open_link)
+        # markdown: render nativo (mata a mdview.py), sem imagem nem HTML da resposta
+        lbl.setTextFormat(Qt.MarkdownText if markdown else Qt.PlainText)
+        lbl.setText(widgets.safe_markdown(text) if markdown else text)
         self._bubbles.append(lbl)
         return lbl
 
