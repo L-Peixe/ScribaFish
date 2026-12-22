@@ -1052,7 +1052,11 @@ class NotesWindow(QWidget):
         self._refresh_list()
 
     def _recording_folder_for(self, note_path: Path) -> Path:
-        atual, *antigas = util.recording_roots(self.app.cfg.output.resolved_recordings_dir())
+        raizes = util.recording_roots(self.app.cfg.output.resolved_recordings_dir())
+        # a tela pode estar mostrando o notas.md de dentro da própria gravação
+        if note_path.name == "notas.md" and any(util.is_inside(note_path.parent, r) for r in raizes):
+            return note_path.parent
+        atual, *antigas = raizes
         achada = self._recording_folder_in(atual, note_path)
         if not achada.exists():
             achada = next((f for f in (self._recording_folder_in(d, note_path) for d in antigas)

@@ -108,6 +108,32 @@ class CaminhosDoMeta(_Pastas):
         nota = str(self.tmp / "Documentos" / "x_reuniao.md")
         self.assertEqual(util.exported_note(self.gravacao(self.nova), {"export_path": nota}), nota)
 
+    def test_gravacao_antiga_com_nota_numa_pasta_de_notas_anterior(self):
+        """Continua ligada: abre, edita no meta.json e acha a gravação para excluir o áudio."""
+        from scriba.qt.notes_ui import NotesWindow
+
+        nota = self.tmp / "Documentos" / "2026-12-01_10-00_reuniao.md"
+        nota.parent.mkdir()
+        texto = "---\ntitulo: T\n---\n\n# T\n"
+        nota.write_text(texto, encoding="utf-8")
+        pasta = self.gravacao(self.antiga, "2026/12/01/10-00_T", title="T", export_path=str(nota))
+        (pasta / "notas.md").write_text(texto, encoding="utf-8")
+        self.assertEqual(util.exported_note(pasta, {"export_path": str(nota)}), str(nota))
+        janela = SimpleNamespace(app=SimpleNamespace(cfg=self.cfg),
+                                 _recording_folder_in=NotesWindow._recording_folder_in)
+        for exibida in (nota, pasta / "notas.md"):
+            self.assertEqual(NotesWindow._recording_folder_for(janela, exibida), pasta)
+        notes.update_note_meta(pasta, title="Novo", extra_targets=[nota])
+        self.assertEqual(json.loads((pasta / "meta.json").read_text(encoding="utf-8"))["title"], "Novo")
+        self.assertIn("titulo: Novo", nota.read_text(encoding="utf-8"))
+
+    def test_nome_de_nota_nao_abre_a_rede(self):
+        pasta = self.gravacao(self.antiga)
+        for ruim in (r"\\servidor\x\2026-12-01_10-00_reuniao.md", "//servidor/x/2026-12-01_10-00_reuniao.md",
+                     "2026-12-01_10-00_reuniao.md", str(self.tmp / "2026-12-01_10-00_reuniao.md.exe")):
+            with self.subTest(ruim):
+                self.assertEqual(util.exported_note(pasta, {"export_path": ruim}), "")
+
     def test_editar_e_indexar_nao_alcancam_arquivo_de_fora(self):
         alvo = self.tmp / "outro.md"
         meu = "---\ntitulo: Meu\n---\n\n# Meu\n"
@@ -235,6 +261,32 @@ class ZipDeDiagnostico(_Pastas):
         self.assertIn("recordings_dir = ''", tudo["config.redacted.toml"])
 
 
+class RegrasDoZip(unittest.TestCase):
+    def test_o_que_sai_e_o_que_fica(self):
+        s = dg.Scrubber()
+        for linha, esperado in (
+            ("concluído 16-34_2026 Joana -> x.md", "concluído 16-34_[reuniao] -> x.md"),
+            ("concluído 16-34_2_3 pontos Joana -> x.md", "concluído 16-34_2_[reuniao] -> x.md"),
+            ("processamento de 16-34_2 (rc=1):", "processamento de 16-34_2 (rc=1):"),
+            ("processando 16-34_reuniao com Joana (subprocesso: process)",
+             "processando 16-34_[reuniao] (subprocesso: process)"),
+            ("retenção: removida 16-34_Viagem (5 dias) Joana (31 dias)",
+             "retenção: removida 16-34_[reuniao] (31 dias)"),
+            ("notas prontas: D:\\N\\2026-12-01_16-34_2_reuniao.md", "notas prontas: D:\\N\\2026-12-01_16-34_2_reuniao.md"),
+            ("C:\\Users\\Joana Silva\\x.py", "C:\\Users\\[usuario]\\x.py"),
+            ("'C:\\\\Users\\\\Joana Silva\\\\x.py'", "'C:\\\\Users\\\\[usuario]\\\\x.py'"),
+            ("timesheet: import de D:\\Horas Joana.xlsx -> 3 novos, 0 duplicados",
+             "timesheet: import de [planilha] -> 3 novos, 0 duplicados"),
+            ("timesheet: mês 2026-12 exportado para D:\\Joana\\a.xlsx", "timesheet: mês 2026-12 exportado para [planilha]"),
+            ("clientes: lendo 3 pasta(s) de D:\\Joana (90 caracteres)", "clientes: lendo 3 pasta(s) de [pasta] (90 caracteres)"),
+            ("IA: resposta inesperada do Ollama: {'x': 'Joana'}", "IA: resposta inesperada do Ollama: [resposta]"),
+            ("IA: resposta inesperada do endpoint OpenAI-compatível: {'x': 'Joana'}",
+             "IA: resposta inesperada do endpoint OpenAI-compatível: [resposta]"),
+        ):
+            with self.subTest(linha):
+                self.assertEqual(s.scrub(linha), esperado)
+
+
 class TextoDeForaNaTela(unittest.TestCase):
     IMG = '<img src="file://servidor/x.png">'
 
@@ -257,6 +309,40 @@ class TextoDeForaNaTela(unittest.TestCase):
         self.assertNotIn("<img", doc.toHtml())
         self.assertIn("https://x.test", doc.toHtml())
         self.assertIn("negrito", doc.toPlainText())
+
+    def test_nenhuma_mistura_de_sinais_vira_imagem(self):
+        import random
+
+        from PySide6.QtGui import QTextDocument
+
+        from scriba.qt import widgets
+
+        pecas = ("!", "!!", "[", "[a]", "(file://s/x.png)", "[ref]", "\n\n[ref]: file://s/y.png\n\n", "\\", "<", ">",
+                 "<br>", "<br/>", "<br src=x>", "<img src='file://s/z.png'>", "<IMG SRC=file://s/z.png>", "<https://x.test>",
+                 "<https://x.test/<img src=file://s/z.png>", "&lt;img src=x&gt;", "&#33;", "`", "\n", "\n\n", "| a | b |\n|--|--|\n| ",
+                 " | ", "*", "<div>", "<!--", "-->", "    ", "texto", "\u200b", "\0")
+        sorteio = random.Random(20261222)
+        doc = QTextDocument()
+        for _ in range(4000):
+            md = "".join(sorteio.choice(pecas) for _ in range(sorteio.randint(2, 12)))
+            doc.setMarkdown(widgets.safe_markdown(md))
+            self.assertNotIn("<img", doc.toHtml(), repr(md))
+        for md in ("!![a](file://s/x.png)", "!!![a][ref]\n\n[ref]: file://s/x.png", "\\!![a](file://s/x.png)"):
+            doc.setMarkdown(widgets.safe_markdown(md))
+            self.assertNotIn("<img", doc.toHtml(), md)
+
+    def test_quebra_em_tabela_e_link_entre_sinais_seguem(self):
+        from PySide6.QtGui import QTextDocument
+
+        from scriba.qt import widgets
+
+        md = "| a | b |\n|---|---|\n| um<br>dois | x |\n\nveja <https://x.test/ata>"
+        doc = QTextDocument()
+        doc.setMarkdown(widgets.safe_markdown(md))
+        saida = doc.toHtml()
+        self.assertRegex(saida, r"um<br />dois")
+        self.assertIn(">x<", saida)
+        self.assertIn('href="https://x.test/ata"', saida)
 
     def test_rotulo_e_tooltip_mostram_o_texto(self):
         from PySide6.QtCore import Qt

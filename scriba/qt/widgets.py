@@ -690,10 +690,17 @@ def plain_label(texto: str = "") -> QLabel:
     return lbl
 
 
+# o `<` que abriria uma tag; o link entre < > fica
+_TAG_RE = re.compile(r"<(?!(?:https?://|mailto:)[^\s<>]+>)(?=[a-z/!?])", re.IGNORECASE)
+_BR_RE = re.compile(r"<br\s*/?>", re.IGNORECASE)
+
+
 def safe_markdown(md: str) -> str:
-    """Markdown de fora sem imagem nem tag HTML; títulos, listas e links seguem. O `!` sai
-    (a imagem vira link) e um espaço de largura zero desarma o `<` que abriria uma tag."""
-    return re.sub(r"<(?=[A-Za-z/!?])", "<\u200b", re.sub(r"!(?=\[)", "", md or ""))
+    """Markdown de fora sem imagem nem tag HTML; títulos, listas, links e tabelas seguem. O
+    `!` sai (a imagem vira link), um espaço de largura zero desarma o `<` de tag e o `<br>`
+    das tabelas vira o separador de linha do Unicode, que o Qt quebra sem passar por HTML."""
+    md = _BR_RE.sub("\u2028", re.sub(r"!+(?=\[)", "", md or ""))
+    return _TAG_RE.sub("<\u200b", md)
 
 
 def open_link(url) -> None:

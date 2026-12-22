@@ -112,6 +112,10 @@ def redact_config(text: str) -> str:
 
 _MIN_VOCAB_LEN = 3   # valor curto demais ("PX") vira falso positivo com IGNORECASE
 
+# o que os logs põem depois do nome da pasta; no meio de um título, segue sendo título
+_FIM_DO_NOME = (r" -> | \(rc=-?\d+\):?\s*$| \(subprocesso: \w+\)\s*$| tinha \d+ call\(s\) emendada"
+                r"| saiu sem separar vozes| \(\d+ dias\)\s*$| — \.lock ativo|: |[\\/\"]|$")
+
 # Linhas cujo conteúdo livre NÃO vem de base local nenhuma (título de janela ao
 # vivo; nomes recém-diarizados de reunião que falhou antes de indexar; termos ditos na
 # call): o que vem depois do prefixo é redigido em bloco. Mudou o texto de um log desses
@@ -125,15 +129,20 @@ _LINE_RULES = (
     (re.compile(r"(clientes da call).*"), r"\1: [clientes]"),
     (re.compile(r"(vocabulário de ).*( no initial_prompt)"), r"\1[clientes]\2"),
     (re.compile(r"(vocabulário: (?:\d+ termo\(s\)|termos novos)[^:]*:).*"), r"\1 [termos]"),
+    (re.compile(r"(clientes: lendo \d+ pasta\(s\) de ).*( \(\d+ caracteres\))"), r"\1[pasta]\2"),
+    (re.compile(r"(timesheet: import de ).*( -> \d+ novos)"), r"\1[planilha]\2"),
+    (re.compile(r"(timesheet: mês \S+ exportado para ).*"), r"\1[planilha]"),
+    (re.compile(r"(IA: resposta inesperada d[^:\r\n]*:).*"), r"\1 [resposta]"),
     # pasta de gravação ou nota com o título no nome ("16-34_Título"), mesmo de reunião
-    # que já saiu das bases: fica a hora, sai o título
-    (re.compile(r"(?<![\d-])((?:\d{4}-\d{2}-\d{2}_)?\d{2}-\d{2}(?:_\d+)?)_(?!\d+\b|reuniao\b)[^\\/\r\n]*?"
-                r"(?= -> | \(rc=| \(subprocesso| tinha \d+ call| saiu sem separar| \(\d+ dias\)"
-                r"| — \.lock|: |[\\/]|\"|$)", re.MULTILINE), r"\1_[reuniao]"),
+    # que já saiu das bases: fica a hora (e o _2 da segunda do mesmo minuto), sai o título
+    (re.compile(rf"(?<![\d-])((?:\d{{4}}-\d{{2}}-\d{{2}}_)?\d{{2}}-\d{{2}}(?:_\d{{1,2}})?)_"
+                rf"(?!(?:\d{{1,2}}|(?:\d{{1,2}}_)?reuniao(?:\.md(?:\.bak)?)?)(?:{_FIM_DO_NOME}))"
+                rf"[^\\/\r\n]*?(?={_FIM_DO_NOME})", re.MULTILINE), r"\1_[reuniao]"),
     (re.compile(r"\b(?:hf_|sk-|gsk_)[\w-]{16,}"), "[chave]"),
 )
 # usuário do SO em caminhos (C:\Users\Fulano\..., /home/fulano/...)
-_USER_PATH_RE = re.compile(r"(?i)(?<=[/\\]users[/\\])[^/\\\s]+|(?<=/home/)[^/\s]+")
+# (com sobrenome e com a barra dobrada dos tracebacks e do JSON)
+_USER_PATH_RE = re.compile(r"(?i)([/\\]users[/\\]+|/home/)(?:[^/\\\r\n:*?\"'<>|]+(?=[/\\])|[^/\\\s]+)")
 
 # chaves do meta.json cujo valor é sensível (alimentam o vocabulário na hora
 # de empacotar a reunião com falha - que pode nem estar indexada ainda)
@@ -215,6 +224,7 @@ class Scrubber:
             import getpass
 
             self.add(getpass.getuser(), "usuario")
+            self.add(Path.home().name, "usuario")
         except Exception:
             pass
         self._load_db(util.APP_DIR / "index.db", (
@@ -293,7 +303,7 @@ class Scrubber:
         rx = self._compiled()
         if rx is not None:
             out = rx.sub(lambda m: self._tokens.get(m.group().casefold(), "[dado]"), out)
-        out = _USER_PATH_RE.sub("[usuario]", out)
+        out = _USER_PATH_RE.sub(r"\1[usuario]", out)
         for line_rx, repl in _LINE_RULES:
             out = line_rx.sub(repl, out)
         return out

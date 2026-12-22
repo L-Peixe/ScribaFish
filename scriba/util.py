@@ -651,18 +651,26 @@ def is_inside(path, base) -> bool:
     return p != b and p.startswith(b.rstrip(os.sep) + os.sep)
 
 
+# nome que o build_notes dá à nota exportada (notes._export_stem + "_reuniao.md")
+_EXPORTED_NAME_RE = re.compile(r"\d{4}-\d{2}-\d{2}_\d{2}-\d{2}[^\\/:]*_reuniao\.md", re.IGNORECASE)
+
+
 def exported_note(folder, meta: dict) -> str:
     """A nota exportada que o meta.json aponta: um .md da pasta de notas.
 
-    Em gravação que mora na pasta do app vale também um .md de outro lugar (a nota pode ter
-    ficado numa pasta de notas escolhida antes). Fora disso, usa o notas.md da própria
-    gravação, que tem o mesmo texto; sem ele, "".
+    A nota pode ter ficado numa pasta de notas escolhida antes: noutra pasta deste PC, vale
+    pelo nome que o app dá às notas (em gravação que mora na pasta do app, qualquer .md). Fora
+    disso, usa o notas.md da própria gravação, que tem o mesmo texto; sem ele, "".
     """
     caminho = str(meta.get("export_path") or "").strip()
     if not caminho:
         return ""
     if caminho.lower().endswith(".md"):
         if is_inside(folder, APP_DIR) or is_inside(caminho, APP_DIR / "Notas"):
+            return caminho
+        partes = re.split(r"[\\/]", caminho)
+        if (partes[:2] != ["", ""] and ".." not in partes and os.path.isabs(caminho)
+                and _EXPORTED_NAME_RE.fullmatch(partes[-1])):
             return caminho
         if CONFIG_PATH.is_file():  # sem ele, o load() criaria um; e a pasta de notas é a de cima
             from .config import load
