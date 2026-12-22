@@ -22,8 +22,14 @@ def app_data_dir() -> Path:
 
 
 def default_recordings_dir() -> Path:
-    """Default histórico das gravações (config [output] recordings_dir vazio)."""
-    return Path(r"C:\temp\scribadev\gravacoes")
+    """Gravações dentro da pasta do usuário (config [output] recordings_dir vazio)."""
+    return app_data_dir() / "gravacoes"
+
+
+def legacy_recordings_dirs() -> list[Path]:
+    """Onde as gravações nasciam até 22/12/2026, fora da pasta do usuário. O que já está lá
+    continua sendo lido (util.recording_roots); nada é movido nem apagado pela troca."""
+    return [Path(r"C:\temp\scribadev\gravacoes")]
 
 
 # STILL_ACTIVE do Win32: GetExitCodeProcess devolve isto enquanto o processo vive

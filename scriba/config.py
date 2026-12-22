@@ -34,7 +34,7 @@ if sys.platform == "win32":
                   "# áudio a um endpoint OpenAI-compatível /audio/transcriptions — opt-in explícito).",
         "engine_save": "local | cloud (envia o áudio à nuvem — opt-in)",
         "dir_notas": r"%LOCALAPPDATA%\ScribaDev\Notas",
-        "dir_gravacoes": r"C:\temp\scribadev\gravacoes",
+        "dir_gravacoes": r"%LOCALAPPDATA%\ScribaDev\gravacoes",
         "dir_db": r"%LOCALAPPDATA%\ScribaDev\timesheet.db",
         "dir_apont": r"Documentos\ScribaDev\Apontamentos",
         "dir_backups": r"%LOCALAPPDATA%\ScribaDev\backups",
@@ -330,8 +330,8 @@ class Output:
     def resolved_recordings_dir(self) -> Path:
         """Pasta das gravações, criada na hora se não existir.
 
-        Default por SO via camada de plataforma (#104): no Windows segue o
-        C:\\temp\\scribadev\\gravacoes histórico; no POSIX cai sob o app_data_dir.
+        O default é a pasta de dados do app (plat); as gravações da pasta padrão
+        antiga do Windows continuam achadas por util.iter_metas.
         """
         d = Path(self.recordings_dir).expanduser() if self.recordings_dir else plat.default_recordings_dir()
         d.mkdir(parents=True, exist_ok=True)

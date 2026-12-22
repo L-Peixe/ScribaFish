@@ -55,11 +55,11 @@ def find_purgeable(cfg) -> list[tuple[Path, float]]:
     if days <= 0:
         return []
     rec_dir = cfg.output.resolved_recordings_dir()
+    raizes = util.recording_roots(rec_dir)
     out: list[tuple[Path, float]] = []
-    # rglob: cobre a árvore ano/mês/dia e as pastas legadas (planas)
-    for meta_path in sorted(rec_dir.rglob("meta.json")):
+    for meta_path in sorted(util.iter_metas(rec_dir)):
         folder = meta_path.parent
-        if folder == rec_dir:
+        if folder in raizes:
             continue  # meta.json solto na raiz não é uma gravação
         try:
             meta = json.loads(meta_path.read_text(encoding="utf-8"))
@@ -99,7 +99,7 @@ def purge_old_recordings(cfg, dry_run: bool = False) -> list[tuple[Path, float]]
     """
     from . import util as util_mod
 
-    rec_dir = cfg.output.resolved_recordings_dir()
+    raizes = util.recording_roots(cfg.output.resolved_recordings_dir())
     affected: list[tuple[Path, float]] = []
     for folder, age in find_purgeable(cfg):
         if dry_run:
@@ -131,7 +131,7 @@ def purge_old_recordings(cfg, dry_run: bool = False) -> list[tuple[Path, float]]
         except Exception:
             log.exception("retenção: falha ao remover %s", folder)
             continue
-        _prune_empty_dirs(rec_dir, folder.parent)
+        _prune_empty_dirs(next(r for r in raizes if folder.is_relative_to(r)), folder.parent)
         log.info("retenção: removida %s (%.0f dias)", folder.name, age)
         # remove do índice de busca (#10): a pasta (fonte da verdade) já foi apagada
         try:

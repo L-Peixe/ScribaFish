@@ -78,7 +78,8 @@ class UpdateNoteMetaTests(unittest.TestCase):
     def _make(self, client=""):
         folder = self.rec / "2026" / "07" / "06" / "10-24"
         folder.mkdir(parents=True)
-        export = self.tmp / "2026-07-06_10-24_reuniao.md"
+        export = util.APP_DIR / "Notas" / "2026-07-06_10-24_reuniao.md"
+        export.parent.mkdir(parents=True, exist_ok=True)
         meta_line = f"*2026-07-06 10:24 · 5 min{(' · Cliente: ' + client) if client else ''}*"
         md = (f"---\ntitulo: Alinhamento\ndata: 2026-07-06T10:24:00\ncliente: {client}\n---\n\n"
               f"# Alinhamento\n\n{meta_line}\n\n## Resumo\ncorpo da reunião\n")
@@ -238,7 +239,8 @@ class RelabelSpeakersTests(unittest.TestCase):
         mi.DB_PATH = util.APP_DIR / "index.db"
         self.rec = self.d / "rec"
         self.rec.mkdir(parents=True)
-        self.export = self.d / "2026-06-10_20-00_reuniao.md"
+        self.export = util.APP_DIR / "Notas" / "2026-06-10_20-00_reuniao.md"
+        self.export.parent.mkdir(parents=True)
         (self.rec / "voices.json").write_text(json.dumps({
             "Participante 1": {"embedding": [1.0, 0.0, 0.0], "auto": False, "score": 0.0},
             "Participante 2": {"embedding": [0.0, 1.0, 0.0], "auto": False, "score": 0.0},
@@ -397,7 +399,8 @@ class RemoveSpeakersTests(unittest.TestCase):
         mi.DB_PATH = util.APP_DIR / "index.db"
         self.rec = self.d / "rec"
         self.rec.mkdir(parents=True)
-        self.export = self.d / "2026-06-10_20-00_reuniao.md"
+        self.export = util.APP_DIR / "Notas" / "2026-06-10_20-00_reuniao.md"
+        self.export.parent.mkdir(parents=True)
         (self.rec / "voices.json").write_text(json.dumps({
             "Richard": {"embedding": [1.0], "auto": True},
             "Participante 2": {"embedding": [0.0, 1.0], "auto": False},

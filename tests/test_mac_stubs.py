@@ -75,7 +75,7 @@ class TestTemplateConfigPorSO(unittest.TestCase):
     def test_win32_texto_historico_intacto(self):
         text = self._render("win32")
         self.assertIn(r"Vazio = %LOCALAPPDATA%\ScribaDev\Notas", text)
-        self.assertIn(r"Vazio = C:\temp\scribadev\gravacoes", text)
+        self.assertIn(r"Vazio = %LOCALAPPDATA%\ScribaDev\gravacoes", text)
         self.assertIn("registro de uso do microfone do\n# Windows", text)
         self.assertIn("fica cifrada (DPAPI)", text)
         self.assertNotIn("Keychain", text)

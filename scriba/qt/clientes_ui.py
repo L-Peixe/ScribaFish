@@ -13,6 +13,7 @@ por sinal. `_inline_bg = True` nos testes roda na própria thread (padrão da ca
 
 from __future__ import annotations
 
+import html
 import logging
 import threading
 
@@ -51,7 +52,7 @@ class _Campos(QWidget):
         self.pessoas = self._linha(lay, "Pessoas", _junta(c.get("pessoas")), "separadas por vírgula")
         self.termos = self._linha(lay, "Termos", _junta(c.get("termos")), "produtos, marcas, sistemas")
         if c.get("pastas"):
-            p = QLabel("Pastas: " + _junta(c["pastas"])); p.setProperty("role", "muted"); p.setWordWrap(True)
+            p = widgets.plain_label("Pastas: " + _junta(c["pastas"])); p.setProperty("role", "muted"); p.setWordWrap(True)
             lay.addWidget(p)
 
     @staticmethod
@@ -187,9 +188,9 @@ class ClientesPainel(QWidget):
             self._lista.addWidget(vazio)
         for c in todos:
             row = QHBoxLayout()
-            info = f"<b>{c['nome']}</b> · {len(c['pessoas'])} pessoa(s), {len(c['termos'])} termo(s)"
+            info = f"<b>{html.escape(c['nome'])}</b> · {len(c['pessoas'])} pessoa(s), {len(c['termos'])} termo(s)"
             if c["contexto"]:
-                info += f"<br><span>{c['contexto']}</span>"
+                info += f"<br><span>{html.escape(c['contexto'])}</span>"
             lb = QLabel(info); lb.setWordWrap(True); lb.setTextFormat(Qt.RichText)
             row.addWidget(lb, 1)
             row.addWidget(widgets.ModernButton("Editar", lambda c=c: self.editar(c)))
@@ -198,7 +199,7 @@ class ClientesPainel(QWidget):
             for s in clientes.sugestoes(c["id"]):
                 sr = QHBoxLayout()
                 sr.addSpacing(18)
-                sr.addWidget(QLabel(f"sugestão: <b>{s['term']}</b> · em {len(s['meetings'])} calls"), 1)
+                sr.addWidget(QLabel(f"sugestão: <b>{html.escape(s['term'])}</b> · em {len(s['meetings'])} calls"), 1)
                 sr.addWidget(widgets.ModernButton("Adicionar", lambda c=c, s=s: self._decidir(c, s, True)))
                 sr.addWidget(widgets.ModernButton("Ignorar", lambda c=c, s=s: self._decidir(c, s, False)))
                 self._lista.addLayout(sr)

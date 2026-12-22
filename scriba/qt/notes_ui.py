@@ -146,6 +146,7 @@ def confirm_delete(parent, nome: str, n: int) -> tuple[bool, bool]:
     box = QMessageBox(parent)
     box.setWindowTitle("Excluir nota" + ("s" if n > 1 else ""))
     box.setIcon(QMessageBox.Warning)
+    box.setTextFormat(Qt.PlainText)
     box.setText(text)
     box.setInformativeText("A nota sai da lista e do índice de busca. Esta ação não pode ser desfeita.")
     also = widgets.AnimatedCheckBox("Excluir também o áudio/gravação (sem volta)")
@@ -402,7 +403,7 @@ class NotesWindow(QWidget):
         pl = QVBoxLayout(self._progress)
         self._prog_stage = QLabel(""); self._prog_stage.setStyleSheet(f"font-size:{theme.zpt(14)}pt; font-weight:bold;")
         self._prog_bar = QProgressBar(); self._prog_bar.setRange(0, 0); self._prog_bar.setTextVisible(False)
-        self._prog_hint = QLabel(""); self._prog_hint.setWordWrap(True); self._prog_hint.setProperty("role", "muted")
+        self._prog_hint = widgets.plain_label(); self._prog_hint.setWordWrap(True); self._prog_hint.setProperty("role", "muted")
         pl.addWidget(self._prog_stage); pl.addWidget(self._prog_bar); pl.addWidget(self._prog_hint); pl.addStretch(1)
         lay.addWidget(self._progress, 1)
         self._progress.hide()
@@ -826,7 +827,7 @@ class NotesWindow(QWidget):
             return
         if md is None:
             self._presentes.setVisible(False)
-            self._view.setMarkdown(f"# Erro\n\nNão consegui ler {path.name}: {err}")
+            self._view.setMarkdown(widgets.safe_markdown(f"# Erro\n\nNão consegui ler {path.name}: {err}"))
             return
         title_text, client_text = title or "", _client_from_text(md)
         self._header_orig = (title_text, client_text)   # baseline do dirty-tracking do Salvar
@@ -849,7 +850,7 @@ class NotesWindow(QWidget):
         elif self._transcript_md and self._transcript_shown:
             md += (f"\n\n---\n\n[Ocultar transcrição completa]({_TOGGLE_ANCHOR})"
                    f"\n\n## Transcrição completa\n\n{self._transcript_md}")
-        self._view.setMarkdown(md)
+        self._view.setMarkdown(widgets.safe_markdown(md))
 
     def _on_anchor(self, url) -> None:
         """Clique num link do leitor: o link interno alterna a transcrição SEM navegar
@@ -857,10 +858,7 @@ class NotesWindow(QWidget):
         if url.toString() == _TOGGLE_ANCHOR:
             self._toggle_transcript_view()
             return
-        if url.scheme() in ("http", "https", "mailto"):
-            from PySide6.QtGui import QDesktopServices
-
-            QDesktopServices.openUrl(url)
+        widgets.open_link(url)
 
     def _toggle_transcript_view(self) -> None:
         """Mostra/oculta a transcrição preservando a posição de leitura: o resumo acima
@@ -890,9 +888,9 @@ class NotesWindow(QWidget):
         body = QWidget()
         bl = QVBoxLayout(body); bl.setContentsMargins(12, 4, 0, 0); bl.setSpacing(4)
         for label, desc in presentes.items():
-            name = QLabel(f"• {label}"); name.setStyleSheet("font-weight:bold;")
+            name = widgets.plain_label(f"• {label}"); name.setStyleSheet("font-weight:bold;")
             bl.addWidget(name)
-            d = QLabel(desc); d.setProperty("role", "muted"); d.setWordWrap(True)
+            d = widgets.plain_label(desc); d.setProperty("role", "muted"); d.setWordWrap(True)
             d.setStyleSheet(f"font-size:{theme.active().font_size_small}pt;")
             bl.addWidget(d)
         self._presentes.set_content(body)
@@ -977,6 +975,7 @@ class NotesWindow(QWidget):
         box = QMessageBox(self)
         box.setWindowTitle("Fechar a conversa atual?")
         box.setIcon(QMessageBox.Question)
+        box.setTextFormat(Qt.PlainText)
         box.setText(f'Já existe uma conversa aberta sobre "{other_title[:60]}".')
         box.setInformativeText("Só é possível uma conversa por vez. Abrir esta vai fechar a atual. Continuar?")
         box.setStandardButtons(QMessageBox.Cancel | QMessageBox.Ok)
@@ -1053,9 +1052,17 @@ class NotesWindow(QWidget):
         self._refresh_list()
 
     def _recording_folder_for(self, note_path: Path) -> Path:
+        atual, *antigas = util.recording_roots(self.app.cfg.output.resolved_recordings_dir())
+        achada = self._recording_folder_in(atual, note_path)
+        if not achada.exists():
+            achada = next((f for f in (self._recording_folder_in(d, note_path) for d in antigas)
+                           if f.exists()), achada)
+        return achada
+
+    @staticmethod
+    def _recording_folder_in(rec_dir: Path, note_path: Path) -> Path:
         import json
 
-        rec_dir = self.app.cfg.output.resolved_recordings_dir()
         stem = note_path.stem.replace("_reuniao", "")
         legacy = rec_dir / stem
         if legacy.exists():
@@ -1505,7 +1512,7 @@ class _ActionItemsWindow(QWidget):
         bits = [g["title"], f"{g['dt']:%d/%m %H:%M}"]
         if (g["client"] or "").strip():
             bits.append(g["client"].strip())
-        hdr = QLabel("  ·  ".join(bits))
+        hdr = widgets.plain_label("  ·  ".join(bits))
         hdr.setStyleSheet(f"color:{t.accent_hover}; font-weight:bold; font-size:{t.font_size_small + 1}pt;")
         hdr.setCursor(Qt.PointingHandCursor)
         hdr.mousePressEvent = lambda _e, p=g["path"]: self._on_reveal_section(p)
@@ -1522,7 +1529,7 @@ class _ActionItemsWindow(QWidget):
         else:
             bg, fg = t.field, t.muted
         word = label.split()[0].upper() if label.split() else ""
-        chip = QLabel(word); chip.setObjectName("hubLabelChip")
+        chip = widgets.plain_label(word); chip.setObjectName("hubLabelChip")
         chip.setStyleSheet(f"QLabel#hubLabelChip {{ background:{bg}; color:{fg};"
                            f" border-radius:9px; padding:1px 8px; font-size:{t.font_size_small}pt; }}")
         return chip
@@ -1545,7 +1552,7 @@ class _ActionItemsWindow(QWidget):
         rl.addWidget(cb, 0, Qt.AlignTop)
         if item.get("label"):
             rl.addWidget(self._label_chip(item["label"]), 0, Qt.AlignTop)
-        txt = QLabel(item.get("text") or item.get("raw") or "")
+        txt = widgets.plain_label(item.get("text") or item.get("raw") or "")
         txt.setWordWrap(True)
         txt.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Preferred)
         if state == "done":

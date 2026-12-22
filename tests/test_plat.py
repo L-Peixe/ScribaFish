@@ -30,9 +30,9 @@ class TestBackendWindows(unittest.TestCase):
         with mock.patch.dict(os.environ, env, clear=True):
             self.assertEqual(_win.app_data_dir(), Path.home() / "ScribaDev")
 
-    def test_default_recordings_dir_historico(self):
-        # invariante do épico #104: comportamento do Windows não muda
-        self.assertEqual(_win.default_recordings_dir(), Path(r"C:\temp\scribadev\gravacoes"))
+    def test_gravacoes_nascem_na_pasta_do_usuario(self):
+        self.assertEqual(_win.default_recordings_dir(), _win.app_data_dir() / "gravacoes")
+        self.assertEqual(_win.legacy_recordings_dirs(), [Path(r"C:\temp\scribadev\gravacoes")])
 
 
 class TestBackendPosix(unittest.TestCase):
@@ -208,6 +208,7 @@ class TestDespacho(unittest.TestCase):
         esperado = _win if sys.platform == "win32" else _posix
         self.assertIs(plat.app_data_dir, esperado.app_data_dir)
         self.assertIs(plat.default_recordings_dir, esperado.default_recordings_dir)
+        self.assertIs(plat.legacy_recordings_dirs, esperado.legacy_recordings_dirs)
         self.assertIs(plat.ensure_user_path, esperado.ensure_user_path)
         self.assertIs(plat.has_nvidia_gpu, esperado.has_nvidia_gpu)
         self.assertIs(plat.open_path, esperado.open_path)

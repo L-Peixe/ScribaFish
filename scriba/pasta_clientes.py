@@ -7,7 +7,7 @@ no package.json, o começo do HANDOFF), até ~6 KB por pasta. Uma chamada à IA 
 cliente e devolve, para cada um, nome, contexto, pessoas e termos. A pessoa revisa antes de gravar.
 
 Nunca entra: `.env`, chave, certificado, nem arquivo fora da lista abaixo (a lista é de inclusão,
-não de exclusão). Decisão do Lucas, 07/11: o app coleta, o Claude não explora a pasta.
+não de exclusão). Atalho também não: um README que aponta para outro arquivo levaria esse outro. Decisão do Lucas, 07/11: o app coleta, o Claude não explora a pasta.
 """
 
 from __future__ import annotations
@@ -35,9 +35,13 @@ def _pasta_util(d: Path) -> bool:
     return not (nome.startswith((".", "_", "~")) or nome.casefold() in IGNORAR)
 
 
+def _e_atalho(p: Path) -> bool:
+    return p.is_symlink() or p.is_junction()
+
+
 def _subpastas(d: Path) -> list[Path]:
     try:
-        return sorted((x for x in d.iterdir() if x.is_dir() and _pasta_util(x)), key=lambda x: x.name.casefold())
+        return sorted((x for x in d.iterdir() if x.is_dir() and not _e_atalho(x) and _pasta_util(x)), key=lambda x: x.name.casefold())
     except OSError:
         return []
 
@@ -64,7 +68,7 @@ def _descricao(d: Path) -> str:
     partes, tamanho = [], 0
     for rel in ARQUIVOS:
         arq = d / rel
-        if not arq.is_file():
+        if not arq.is_file() or _e_atalho(arq) or _e_atalho(arq.parent):
             continue
         texto = _ler(arq).strip()
         if not texto:

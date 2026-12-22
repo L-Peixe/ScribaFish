@@ -33,6 +33,11 @@ def default_recordings_dir() -> Path:
     return app_data_dir() / "gravacoes"
 
 
+def legacy_recordings_dirs() -> list[Path]:
+    """Só o Windows mudou de pasta padrão (ver plat._win)."""
+    return []
+
+
 def pid_alive(pid: int) -> bool:
     """O processo `pid` ainda existe? Aqui o sinal 0 é a sondagem de sempre —
     no Windows NÃO é, por isso a função existe na camada de plataforma (ver

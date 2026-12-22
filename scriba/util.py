@@ -20,6 +20,10 @@ from . import plat
 
 log = logging.getLogger("scriba.util")
 
+# Programa se procura no PATH, nunca na pasta atual (Windows). Vale para o shutil.which
+# daqui e para os subprocessos, que herdam o ambiente.
+os.environ.setdefault("NoDefaultCurrentDirectoryInExePath", "1")
+
 # Diretório de dados por SO via camada de plataforma (#104). No Windows é o
 # %LOCALAPPDATA%\ScribaDev de sempre (plat._win); Linux/macOS em plat._posix.
 APP_DIR = plat.app_data_dir()
@@ -628,6 +632,48 @@ def is_locked(folder: Path) -> bool:
     return True
 
 
+def recording_roots(recordings_dir) -> list[Path]:
+    """Onde procurar gravações: a pasta em uso e, se ela é a padrão, as padrões antigas."""
+    atual = Path(recordings_dir)
+    if atual != plat.default_recordings_dir():
+        return [atual]
+    return [atual, *(d for d in plat.legacy_recordings_dirs() if d.is_dir())]
+
+
+def iter_metas(recordings_dir) -> list[Path]:
+    """O meta.json de cada gravação (árvore ano/mês/dia e pastas legadas, planas)."""
+    return [p for raiz in recording_roots(recordings_dir) for p in raiz.rglob("meta.json")]
+
+
+def is_inside(path, base) -> bool:
+    """`path` fica dentro de `base`? Só pelo texto do caminho, sem tocar no disco nem na rede."""
+    p, b = (os.path.normcase(os.path.normpath(str(x))) for x in (path, base))
+    return p != b and p.startswith(b.rstrip(os.sep) + os.sep)
+
+
+def exported_note(folder, meta: dict) -> str:
+    """A nota exportada que o meta.json aponta: um .md da pasta de notas.
+
+    Em gravação que mora na pasta do app vale também um .md de outro lugar (a nota pode ter
+    ficado numa pasta de notas escolhida antes). Fora disso, usa o notas.md da própria
+    gravação, que tem o mesmo texto; sem ele, "".
+    """
+    caminho = str(meta.get("export_path") or "").strip()
+    if not caminho:
+        return ""
+    if caminho.lower().endswith(".md"):
+        if is_inside(folder, APP_DIR) or is_inside(caminho, APP_DIR / "Notas"):
+            return caminho
+        if CONFIG_PATH.is_file():  # sem ele, o load() criaria um; e a pasta de notas é a de cima
+            from .config import load
+
+            if is_inside(caminho, load().output.resolved_export_dir()):
+                return caminho
+    log.warning("nota fora da pasta de notas ignorada em %s", Path(folder).name)
+    local = Path(folder) / "notas.md"
+    return str(local) if local.is_file() else ""
+
+
 def stream_file(folder: Path, stream: dict | None) -> Path | None:
     """Arquivo de áudio REAL de um stream do meta, tolerante a meta desatualizado.
 
@@ -640,7 +686,10 @@ def stream_file(folder: Path, stream: dict | None) -> Path | None:
     """
     if not stream or not stream.get("file"):
         return None
-    p = Path(folder) / stream["file"]
+    nome = str(stream["file"])
+    if Path(nome).name != nome:
+        return None  # o gravador só escreve o nome: o áudio mora na própria pasta
+    p = Path(folder) / nome
     if p.exists():
         return p
     for ext in (".opus", ".flac", ".wav"):

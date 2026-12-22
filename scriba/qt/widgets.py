@@ -9,6 +9,8 @@ theme.py), placeholder de campo (QLineEdit nativo) e tooltip escuro (QSS QToolTi
 
 from __future__ import annotations
 
+import html
+import re
 from typing import Callable
 
 from PySide6.QtCore import (
@@ -673,10 +675,41 @@ class Stepper(QWidget):
 
 # == tooltip ==================================================================
 
+def plain(texto: str) -> str:
+    """Texto de fora (título, nota, IA) para um tooltip: aparece como foi escrito, mesmo
+    quando parece HTML."""
+    if "<" not in texto:
+        return texto
+    return "<span>" + html.escape(texto).replace("\n", "<br>") + "</span>"
+
+
+def plain_label(texto: str = "") -> QLabel:
+    """QLabel para texto de fora: mostra o que está escrito, sem interpretar HTML."""
+    lbl = QLabel(texto)
+    lbl.setTextFormat(Qt.PlainText)
+    return lbl
+
+
+def safe_markdown(md: str) -> str:
+    """Markdown de fora sem imagem nem tag HTML; títulos, listas e links seguem. O `!` sai
+    (a imagem vira link) e um espaço de largura zero desarma o `<` que abriria uma tag."""
+    return re.sub(r"<(?=[A-Za-z/!?])", "<\u200b", re.sub(r"!(?=\[)", "", md or ""))
+
+
+def open_link(url) -> None:
+    """Link vindo de uma nota ou da IA: só site e e-mail."""
+    from PySide6.QtCore import QUrl
+    from PySide6.QtGui import QDesktopServices
+
+    url = QUrl(url)
+    if url.scheme() in ("http", "https", "mailto"):
+        QDesktopServices.openUrl(url)
+
+
 def add_tooltip(widget, text: str) -> None:
     """Tooltip escuro no hover. Em Qt é nativo (setToolTip) — o visual escuro vem do
     seletor `QToolTip` no QSS global. Mantido como função por paridade de chamada."""
-    widget.setToolTip(text)
+    widget.setToolTip(plain(text))
 
 
 # == memória de geometria =====================================================

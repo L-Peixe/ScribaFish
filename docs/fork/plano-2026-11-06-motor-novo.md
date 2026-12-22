@@ -335,3 +335,10 @@ Cada etapa mede na bancada antes de ligar: palavras, falas com a voz certa (gaba
   Transcrição, linha "Motor novo" no `doctor`, aviso e Atualizar pelo `main` do ScribaFish, links do app no ScribaFish,
   5 correções do Allan por cherry-pick e o guia `docs/fork/instalar-no-mac.md`. Memória num M1 de 8 GB: nada do motor
   novo sobe o pico (Whisper solto antes das vozes, vozes em pedaços de 3 min); o guia lista o que baixar se pesar.
+- **2026-12-22** — revisão de segurança. No Windows as gravações novas nascem em `%LOCALAPPDATA%\ScribaDev\gravacoes`; as de
+  `C:\temp\scribadev\gravacoes` seguem achadas (`util.iter_metas`), sem mover nem apagar nada (a retenção de sempre vale
+  para as duas). Zip de diagnóstico: `meta.json` por lista de campos técnicos, e título, cliente, voz, termo e chave fora
+  dos logs (`diagnostics._LINE_RULES`: log novo com nome de gente pede regra lá). Telas: texto de fora por
+  `widgets.plain_label` / `safe_markdown` / `open_link`. Caminho vindo do `meta.json` passa por `util.exported_note` e
+  `util.stream_file`. O `claude` do resumo roda na pasta do app. Atalho na pasta de trabalho é pulado. Testes em
+  `tests/test_seguranca.py`.
